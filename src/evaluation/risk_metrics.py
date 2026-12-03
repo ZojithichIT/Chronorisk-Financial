@@ -1,0 +1,228 @@
+"""Statistical forecast errors, VaR/CVaR tail-risk metrics, Kupiec POF test, and portfolio ratios."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+from scipy.stats import chi2, norm
+
+_EPS = 1e-12
+
+
+@dataclass(frozen=True)
+class KupiecResult:
+    """Result of Kupiec Proportion of Failures (POF) VaR backtest."""
+
+    confidence_level: float
+    expected_rate: float
+    empirical_rate: float
+    n_obs: int
+    n_breaches: int
+    lr_pof: float
+    p_value: float
+    passed: bool
+
+
+def rmse(y_true: np.ndarray, y_pred: np.ndarray) -> float:
+    """Compute Root Mean Squared Error between 1D arrays.
+
+    Input shape: ``(T,)`` true and predicted arrays. Output shape: scalar float.
+    """
+    err = np.asarray(y_true, dtype=np.float64) - np.asarray(y_pred, dtype=np.float64)
+    return float(np.sqrt(np.mean(err**2)))
+
+
+def mae(y_true: np.ndarray, y_pred: np.ndarray) -> float:
+    """Compute Mean Absolute Error between 1D arrays.
+
+    Input shape: ``(T,)`` true and predicted arrays. Output shape: scalar float.
+    """
+    err = np.asarray(y_true, dtype=np.float64) - np.asarray(y_pred, dtype=np.float64)
+    return float(np.mean(np.abs(err)))
+
+
+def qlike(realized_vol: np.ndarray, predicted_vol: np.ndarray) -> float:
+    """Compute Quasi-Likelihood (QLIKE) loss for volatility forecasts.
+
+    Input shape: ``(T,)`` positive realized and predicted volatility arrays.
+    Output shape: scalar float (lower is better).
+    """
+    rv2 = np.maximum(np.asarray(realized_vol, dtype=np.float64), 1e-8) ** 2
+    pv2 = np.maximum(np.asarray(predicted_vol, dtype=np.float64), 1e-8) ** 2
+    ratio = rv2 / pv2
+    return float(np.mean(ratio - np.log(ratio) - 1.0))
+
+
+def directional_accuracy(y_true: np.ndarray, y_pred: np.ndarray) -> float:
+    """Compute fraction of observations with matching return sign.
+
+    Input shape: ``(T,)`` true and predicted return arrays. Output shape: scalar float in ``[0, 1]``.
+    """
+    yt = np.asarray(y_true, dtype=np.float64)
+    yp = np.asarray(y_pred, dtype=np.float64)
+    return float(np.mean(np.sign(yt) == np.sign(yp)))
+
+
+def compute_parametric_var(
+    mu_pred: np.ndarray,
+    sigma_pred: np.ndarray,
+    alpha: float = 0.95,
+) -> np.ndarray:
+    """Compute positive-loss parametric Normal VaR at confidence level ``alpha``.
+
+    Input shape: ``(T,)`` mean and volatility forecast arrays.
+    Output shape: ``(T,)`` positive loss VaR array.
+    """
+    if not (0.5 < alpha < 1.0):
+        raise ValueError("alpha must be in (0.5, 1.0)")
+    z_left = float(norm.ppf(1.0 - alpha))
+    mu = np.asarray(mu_pred, dtype=np.float64)
+    sigma = np.maximum(np.asarray(sigma_pred, dtype=np.float64), _EPS)
+    return -(mu + z_left * sigma)
+
+
+def compute_filtered_historical_var(
+    std_residuals_train: np.ndarray,
+    mu_pred: np.ndarray,
+    sigma_pred: np.ndarray,
+    alpha: float = 0.95,
+) -> np.ndarray:
+    """Compute positive-loss Filtered Historical Simulation VaR using train standardized residuals.
+
+    Input shape: ``std_residuals_train (N_tr,)``, ``mu_pred (T,)``, ``sigma_pred (T,)``.
+    Output shape: ``(T,)`` positive loss VaR array.
+    """
+    if not (0.5 < alpha < 1.0):
+        raise ValueError("alpha must be in (0.5, 1.0)")
+    q_left = float(np.quantile(np.asarray(std_residuals_train, dtype=np.float64), 1.0 - alpha))
+    mu = np.asarray(mu_pred, dtype=np.float64)
+    sigma = np.maximum(np.asarray(sigma_pred, dtype=np.float64), _EPS)
+    return -(mu + q_left * sigma)
+
+
+def compute_cvar(
+    realized_returns: np.ndarray,
+    var_forecast: np.ndarray,
+    mu_pred: np.ndarray | None = None,
+    sigma_pred: np.ndarray | None = None,
+    alpha: float = 0.95,
+) -> float:
+    """Compute empirical Conditional VaR (Expected Shortfall) over VaR breaches.
+
+    Input shape: ``(T,)`` realized returns and positive-loss VaR forecasts.
+    Output shape: scalar positive expected tail loss.
+    """
+    ret = np.asarray(realized_returns, dtype=np.float64)
+    var = np.asarray(var_forecast, dtype=np.float64)
+    breaches = ret < -var
+    if np.any(breaches):
+        return float(-np.mean(ret[breaches]))
+
+    if mu_pred is not None and sigma_pred is not None:
+        z_left = float(norm.ppf(1.0 - alpha))
+        tail_factor = float(norm.pdf(z_left) / (1.0 - alpha))
+        mu = np.asarray(mu_pred, dtype=np.float64)
+        sigma = np.maximum(np.asarray(sigma_pred, dtype=np.float64), _EPS)
+        return float(np.mean(-mu + sigma * tail_factor))
+
+    return float(np.mean(var))
+
+
+def kupiec_pof_test(
+    realized_returns: np.ndarray,
+    var_forecast: np.ndarray,
+    alpha: float = 0.95,
+    significance: float = 0.05,
+) -> KupiecResult:
+    """Run Kupiec Proportion of Failures (POF) likelihood-ratio test on VaR breaches.
+
+    Input shape: ``(T,)`` realized returns and positive-loss VaR forecasts.
+    Output shape: ``KupiecResult`` dataclass.
+    """
+    ret = np.asarray(realized_returns, dtype=np.float64)
+    var = np.asarray(var_forecast, dtype=np.float64)
+    n_obs = len(ret)
+    if n_obs == 0:
+        raise ValueError("realized_returns cannot be empty")
+
+    n_breaches = int(np.sum(ret < -var))
+    expected_rate = 1.0 - alpha
+    empirical_rate = n_breaches / n_obs
+
+    log_l0 = (n_obs - n_breaches) * np.log(1.0 - expected_rate) + n_breaches * np.log(expected_rate)
+    if n_breaches == 0:
+        log_l1 = n_obs * np.log(1.0)
+    elif n_breaches == n_obs:
+        log_l1 = n_obs * np.log(1.0)
+    else:
+        log_l1 = (n_obs - n_breaches) * np.log(1.0 - empirical_rate) + n_breaches * np.log(empirical_rate)
+
+    lr_pof = float(max(0.0, -2.0 * (log_l0 - log_l1)))
+    p_value = float(1.0 - chi2.cdf(lr_pof, df=1))
+    return KupiecResult(
+        confidence_level=alpha,
+        expected_rate=expected_rate,
+        empirical_rate=empirical_rate,
+        n_obs=n_obs,
+        n_breaches=n_breaches,
+        lr_pof=lr_pof,
+        p_value=p_value,
+        passed=bool(p_value >= significance),
+    )
+
+
+def compute_max_drawdown(simple_returns: np.ndarray) -> float:
+    """Compute Maximum Drawdown (positive fraction in ``[0, 1]``) from simple returns.
+
+    Input shape: ``(T,)`` simple period returns. Output shape: scalar float.
+    """
+    rets = np.asarray(simple_returns, dtype=np.float64)
+    if len(rets) == 0:
+        return 0.0
+    equity = np.cumprod(1.0 + rets)
+    equity_with_init = np.concatenate(([1.0], equity))
+    running_peak = np.maximum.accumulate(equity_with_init)
+    drawdowns = (running_peak - equity_with_init) / np.maximum(running_peak, _EPS)
+    return float(np.max(drawdowns))
+
+
+def compute_sharpe_ratio(
+    simple_returns: np.ndarray,
+    annualization_factor: float = 252.0,
+    risk_free_rate_annual: float = 0.0,
+) -> float:
+    """Compute annualized Sharpe Ratio from simple period returns.
+
+    Input shape: ``(T,)`` simple period returns. Output shape: scalar float.
+    """
+    rets = np.asarray(simple_returns, dtype=np.float64)
+    if len(rets) < 2:
+        return 0.0
+    rf_bar = risk_free_rate_annual / annualization_factor
+    excess = rets - rf_bar
+    std = float(np.std(excess, ddof=1))
+    if std <= _EPS:
+        return 0.0
+    return float((np.mean(excess) / std) * np.sqrt(annualization_factor))
+
+
+def compute_sortino_ratio(
+    simple_returns: np.ndarray,
+    annualization_factor: float = 252.0,
+    risk_free_rate_annual: float = 0.0,
+) -> float:
+    """Compute annualized Sortino Ratio from simple period returns.
+
+    Input shape: ``(T,)`` simple period returns. Output shape: scalar float.
+    """
+    rets = np.asarray(simple_returns, dtype=np.float64)
+    if len(rets) < 2:
+        return 0.0
+    rf_bar = risk_free_rate_annual / annualization_factor
+    excess = rets - rf_bar
+    downside = np.minimum(excess, 0.0)
+    downside_dev = float(np.sqrt(np.mean(downside**2)))
+    if downside_dev <= _EPS:
+        return 0.0
+    return float((np.mean(excess) / downside_dev) * np.sqrt(annualization_factor))
