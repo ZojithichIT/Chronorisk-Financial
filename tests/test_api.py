@@ -1,0 +1,92 @@
+"""API integration tests for FastAPI risk endpoints and error handling."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from fastapi.testclient import TestClient
+
+from src.api.main import app
+from src.api.services.risk_service import RiskService
+from src.evaluation.run_walk_forward import run_walk_forward
+from src.ingestion.storage import save_to_parquet
+
+
+def _make_ohlcv(symbol: str, n_bars: int = 220, seed: int = 42) -> pd.DataFrame:
+    rng = np.random.default_rng(seed)
+    returns = rng.normal(0.0002, 0.02, size=n_bars)
+    close = 100.0 * np.exp(np.cumsum(returns))
+    open_ = np.roll(close, 1)
+    open_[0] = 100.0
+    spread = np.abs(rng.normal(0.005, 0.002, size=n_bars))
+    return pd.DataFrame(
+        {
+            "timestamp": pd.date_range("2023-01-01", periods=n_bars, freq="1D", tz="UTC"),
+            "symbol": pd.Series([symbol] * n_bars, dtype="string"),
+            "open": open_,
+            "high": np.maximum(open_, close) * (1.0 + spread),
+            "low": np.minimum(open_, close) * (1.0 - spread),
+            "close": close,
+            "volume": rng.uniform(1000.0, 3000.0, size=n_bars),
+        }
+    )
+
+
+def test_api_forecast_risk_and_error_responses(tmp_path: Path) -> None:
+    raw_dir = tmp_path / "raw"
+    artifacts_dir = tmp_path / "artifacts"
+    report_path = tmp_path / "benchmark.md"
+
+    btc_df = _make_ohlcv("BTC/USDT", n_bars=220, seed=42)
+    save_to_parquet(btc_df, symbol="BTC/USDT", timeframe="1d", raw_dir=raw_dir)
+    run_walk_forward(
+        symbol="BTC/USDT",
+        timeframe="1d",
+        model_choice="lightgbm",
+        horizon=1,
+        n_splits=2,
+        max_train_size=120,
+        raw_dir=raw_dir,
+        artifacts_dir=artifacts_dir,
+        report_path=report_path,
+    )
+
+    # Also save a short symbol (< 80 bars) to trigger 422 InsufficientHistoryError
+    short_df = _make_ohlcv("SHORT", n_bars=30, seed=7)
+    save_to_parquet(short_df, symbol="SHORT", timeframe="1d", raw_dir=raw_dir)
+    # Reuse artifact under SHORT_1d_lightgbm.joblib so symbol exists in registry
+    (artifacts_dir / "SHORT_1d_lightgbm.joblib").write_bytes(
+        (artifacts_dir / "BTC_USDT_1d_lightgbm.joblib").read_bytes()
+    )
+
+    with TestClient(app) as client:
+        service = RiskService(artifacts_dir=artifacts_dir, raw_dir=raw_dir)
+        service.load_artifacts()
+        app.state.risk_service = service
+
+        health_res = client.get("/health")
+        assert health_res.status_code == 200
+        assert "BTC_USDT_1d_lightgbm" in health_res.json()["loaded_models"]
+
+        fc_res = client.get("/api/v1/forecast/BTC-USDT?timeframe=1d&model=lightgbm")
+        assert fc_res.status_code == 200
+        assert fc_res.json()["sigma_pred"] > 0.0
+
+        last_close = float(btc_df["close"].iloc[-1])
+        crash_price = last_close * 0.80  # -20% intraday shock -> triggers VaR breach
+        risk_res = client.get(
+            f"/api/v1/risk/BTC-USDT?timeframe=1d&model=lightgbm&current_price={crash_price:.4f}"
+        )
+        assert risk_res.status_code == 200
+        body = risk_res.json()
+        assert body["var_99"] > body["var_95"] > 0.0
+        assert body["intraday_var_95_breach"] is True
+        assert body["intraday_var_99_breach"] is True
+
+        not_found = client.get("/api/v1/risk/UNKNOWN?timeframe=1d&model=lightgbm")
+        assert not_found.status_code == 404
+
+        insufficient = client.get("/api/v1/risk/SHORT?timeframe=1d&model=lightgbm")
+        assert insufficient.status_code == 422
