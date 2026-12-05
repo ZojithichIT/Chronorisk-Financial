@@ -3,120 +3,486 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ChronoRisk — Quantitative Volatility & VaR Dashboard</title>
+  <title>ChronoRisk — Volatility &amp; VaR Risk Desk</title>
   <style>
     :root {
       color-scheme: dark;
-      --bg: #0b101b;
-      --card: #131b2e;
-      --border: #23304c;
-      --text: #e6edf7;
-      --muted: #8fa3c7;
-      --primary: #3b82f6;
-      --accent: #22d3ee;
-      --ok: #10b981;
-      --danger: #ef4444;
-      --warn: #f59e0b;
+      --bg-deep: #0f0f10;
+      --bg-page: #141415;
+      --bg-card: #19191b;
+      --bg-raised: #232325;
+      --hairline: rgba(237, 237, 237, 0.08);
+      --hairline-strong: rgba(237, 237, 237, 0.14);
+      --text-primary: #ededed;
+      --text-secondary: #a1a1a6;
+      --text-muted: #85858b;
+      --accent: #3b82f6;
+      --positive: #4cc38a;
+      --negative: #e5484d;
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
     }
+
     * { box-sizing: border-box; }
+
     body {
       margin: 0;
-      padding: 24px;
-      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.45;
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 20px;
+      font-weight: 400;
+      background: var(--bg-page);
+      color: var(--text-primary);
+      -webkit-font-smoothing: antialiased;
     }
-    .container { max-width: 1120px; margin: 0 auto; }
-    header {
+
+    .app-shell {
+      display: grid;
+      grid-template-columns: 260px minmax(0, 1fr);
+      min-height: 100vh;
+      max-width: 1520px;
+      margin: 0 auto;
+    }
+
+    .sidebar {
+      background: var(--bg-deep);
+      border-right: 1px solid var(--hairline);
+      padding: 24px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 0 4px;
+    }
+
+    .brand-mark {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      background: var(--bg-raised);
+      border: 1px solid var(--hairline-strong);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .brand-name {
+      font-size: 16px;
+      line-height: 1;
+      font-weight: 500;
+      letter-spacing: 0;
+      color: var(--text-primary);
+    }
+
+    .nav-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .section-label {
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 400;
+      color: var(--text-muted);
+      padding: 0 8px 4px;
+    }
+
+    .asset-btn {
+      width: 100%;
+      height: 36px;
+      padding: 0 12px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 400;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      transition: background-color 140ms var(--ease), color 140ms var(--ease), border-color 140ms var(--ease);
+    }
+
+    .asset-btn:hover {
+      background: var(--bg-card);
+      color: var(--text-primary);
+    }
+
+    .asset-btn.active {
+      background: var(--bg-raised);
+      border-color: var(--hairline-strong);
+      color: var(--text-primary);
+      font-weight: 500;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    }
+
+    .asset-meta {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .control-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .field label {
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--text-secondary);
+    }
+
+    .field select,
+    .field input {
+      width: 100%;
+      height: 36px;
+      padding: 0 12px;
+      border-radius: 8px;
+      border: 1px solid var(--hairline-strong);
+      background: var(--bg-card);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+      transition: border-color 140ms var(--ease), background-color 140ms var(--ease);
+    }
+
+    .field select:focus,
+    .field input:focus,
+    .primary-btn:focus-visible,
+    .asset-btn:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .primary-btn {
+      height: 36px;
+      padding: 0 16px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: var(--text-primary);
+      color: var(--bg-deep);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: opacity 140ms var(--ease), transform 120ms var(--ease);
+    }
+
+    .primary-btn:hover { opacity: 0.9; }
+    .primary-btn:active { transform: scale(0.98); }
+
+    .desk-status {
+      margin-top: auto;
+      padding: 12px;
+      border-radius: 12px;
+      background: var(--bg-card);
+      border: 1px solid var(--hairline);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .status-line {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .live-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--positive);
+      flex-shrink: 0;
+    }
+
+    .mono-meta {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .main {
+      padding: 24px 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+      min-width: 0;
+    }
+
+    .topbar {
       display: flex;
       flex-wrap: wrap;
+      align-items: flex-end;
       justify-content: space-between;
+      gap: 16px;
+    }
+
+    .page-title {
+      margin: 0;
+      font-size: 28px;
+      line-height: 1.15;
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+
+    .page-sub {
+      margin-top: 4px;
+      font-size: 13px;
+      line-height: 20px;
+      color: var(--text-secondary);
+    }
+
+    .breach-readout {
+      padding: 8px 12px;
+      border-radius: 8px;
+      background: var(--bg-card);
+      border: 1px solid var(--hairline);
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .breach-readout.ok { color: var(--positive); border-color: rgba(76, 195, 138, 0.24); }
+    .breach-readout.danger { color: var(--negative); border-color: rgba(229, 72, 77, 0.32); }
+
+    .error-banner {
+      padding: 12px 16px;
+      border-radius: 8px;
+      background: rgba(229, 72, 77, 0.1);
+      border: 1px solid rgba(229, 72, 77, 0.28);
+      color: var(--negative);
+      font-size: 13px;
+    }
+
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .stat-card {
+      background: var(--bg-card);
+      border: 1px solid var(--hairline);
+      border-radius: 12px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .stat-label {
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--text-muted);
+    }
+
+    .stat-value {
+      font-family: var(--font-mono);
+      font-size: 24px;
+      line-height: 1.1;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-primary);
+    }
+
+    .stat-value.accent { color: var(--accent); }
+
+    .stat-delta {
+      font-size: 13px;
+      line-height: 20px;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .panel {
+      background: var(--bg-card);
+      border: 1px solid var(--hairline);
+      border-radius: 16px;
+      padding: 24px;
+    }
+
+    .panel-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .panel-title {
+      font-size: 15px;
+      line-height: 20px;
+      font-weight: 500;
+      color: var(--text-primary);
+      margin: 0;
+    }
+
+    .chart-legend {
+      display: flex;
       align-items: center;
       gap: 16px;
-      margin-bottom: 20px;
-      padding-bottom: 16px;
-      border-bottom: 1px solid var(--border);
-    }
-    h1 { margin: 0; font-size: 22px; font-weight: 700; }
-    .subtitle { color: var(--muted); font-size: 13px; margin-top: 2px; }
-    .controls {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      align-items: center;
-    }
-    label { font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
-    select, input {
-      background: var(--card);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 7px 10px;
-      font-size: 13px;
-    }
-    button {
-      background: var(--primary);
-      color: #fff;
-      border: none;
-      border-radius: 8px;
-      padding: 8px 14px;
-      font-size: 13px;
-      font-weight: 600;
-      cursor: pointer;
-      align-self: flex-end;
-    }
-    .kpi-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-      gap: 12px;
-      margin-bottom: 20px;
-    }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 14px 16px;
-    }
-    .kpi-label { font-size: 12px; color: var(--muted); }
-    .kpi-val { font-size: 20px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
-    .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
-    .badge {
-      display: inline-block;
-      padding: 2px 8px;
-      border-radius: 999px;
       font-size: 12px;
-      font-weight: 600;
+      color: var(--text-secondary);
     }
-    .badge-ok { background: rgba(16, 185, 129, 0.15); color: var(--ok); }
-    .badge-danger { background: rgba(239, 68, 68, 0.18); color: var(--danger); }
-    .chart-box { margin-bottom: 20px; }
-    .chart-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px; }
-    .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); }
-    .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 4px; }
-    svg { width: 100%; height: 240px; display: block; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
-    th, td { text-align: right; padding: 9px 10px; border-bottom: 1px solid var(--border); }
-    th:first-child, td:first-child { text-align: left; font-weight: 600; }
-    th { color: var(--muted); font-weight: 600; font-size: 12px; }
-    .err { color: var(--danger); font-size: 13px; margin-bottom: 12px; }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .swatch {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+
+    .chart-wrap {
+      position: relative;
+      width: 100%;
+    }
+
+    .chart-svg {
+      width: 100%;
+      height: 320px;
+      display: block;
+    }
+
+    .tooltip {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      background: var(--bg-raised);
+      border: 1px solid var(--hairline-strong);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 18px;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 140ms var(--ease);
+    }
+
+    .tooltip.visible { opacity: 1; }
+
+    .table-wrap { overflow-x: auto; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    th, td {
+      height: 40px;
+      padding: 0 12px;
+      text-align: right;
+      border-bottom: 1px solid var(--hairline);
+      white-space: nowrap;
+    }
+
+    th {
+      font-size: 12px;
+      font-weight: 400;
+      color: var(--text-muted);
+    }
+
+    th:first-child, td:first-child { text-align: left; }
+    td:not(:first-child) { font-family: var(--font-mono); }
+
+    tbody tr {
+      transition: background-color 140ms var(--ease);
+    }
+
+    tbody tr:hover { background: rgba(255, 255, 255, 0.03); }
+
+    tbody tr.active-row {
+      background: var(--bg-raised);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+
+    tbody tr.active-row td:first-child {
+      color: var(--accent);
+      font-weight: 500;
+    }
+
+    @media (max-width: 1024px) {
+      .app-shell { grid-template-columns: 1fr; }
+      .sidebar { border-right: none; border-bottom: 1px solid var(--hairline); }
+      .stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 640px) {
+      .main { padding: 16px; }
+      .stats-row { grid-template-columns: 1fr; }
+      .chart-svg { height: 240px; }
+    }
   </style>
 </head>
 <body>
-  <div class="container">
-    <header>
-      <div>
-        <h1>ChronoRisk — Live Volatility &amp; VaR Dashboard</h1>
-        <div class="subtitle" id="as-of">Loading trained risk models...</div>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 3v18h18" />
+            <path d="M7 14l4-4 4 3 5-6" />
+          </svg>
+        </div>
+        <span class="brand-name">ChronoRisk</span>
       </div>
-      <div class="controls">
-        <label>Asset
-          <select id="symbol">
-            <option value="BTC-USDT">BTC/USDT (1d)</option>
-            <option value="SPY">SPY (1d)</option>
-          </select>
-        </label>
-        <label>Chart Model
+
+      <div class="nav-group">
+        <div class="section-label">Assets</div>
+        <button type="button" class="asset-btn active" data-symbol="BTC-USDT">
+          <span>BTC/USDT</span>
+          <span class="asset-meta">1d · 365</span>
+        </button>
+        <button type="button" class="asset-btn" data-symbol="SPY">
+          <span>SPY</span>
+          <span class="asset-meta">1d · 252</span>
+        </button>
+      </div>
+
+      <div class="control-stack">
+        <div class="section-label" style="padding: 0;">Parameters</div>
+        <div class="field">
+          <label for="model">Active model</label>
           <select id="model">
             <option value="garch">GJR-GARCH(1,1)</option>
             <option value="ewma">EWMA (0.94)</option>
@@ -124,79 +490,128 @@
             <option value="lstm">PyTorch LSTM</option>
             <option value="rolling">Rolling 21d</option>
           </select>
-        </label>
-        <label>Capital (USD)
-          <input id="capital" type="number" value="10000" min="100" step="500" style="width:110px" />
-        </label>
-        <label>Intraday Price (Optional)
-          <input id="intraday" type="number" placeholder="e.g. 88000" step="any" style="width:125px" />
-        </label>
-        <button id="refresh">Run Forecast</button>
+        </div>
+        <div class="field">
+          <label for="capital">Portfolio capital (USD)</label>
+          <input id="capital" type="number" value="10000" min="100" step="500" />
+        </div>
+        <div class="field">
+          <label for="intraday">Intraday price check</label>
+          <input id="intraday" type="number" placeholder="Optional spot price" step="any" />
+        </div>
+        <button id="refresh" type="button" class="primary-btn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+            <path d="M21 3v6h-6" />
+          </svg>
+          Update forecast
+        </button>
       </div>
-    </header>
 
-    <div id="error-box" class="err" hidden></div>
+      <div class="desk-status">
+        <div class="status-line">
+          <span class="live-dot" aria-hidden="true"></span>
+          <span>Purged walk-forward ready</span>
+        </div>
+        <div class="mono-meta" id="as-of">Loading market state</div>
+      </div>
+    </aside>
 
-    <div class="kpi-grid">
-      <div class="card">
-        <div class="kpi-label">Latest Close</div>
-        <div class="kpi-val" id="kpi-close">—</div>
-        <div class="kpi-sub" id="kpi-breach">Intraday check: inactive</div>
-      </div>
-      <div class="card">
-        <div class="kpi-label">Next-Bar Forecast Volatility</div>
-        <div class="kpi-val" id="kpi-vol">—</div>
-        <div class="kpi-sub" id="kpi-ann">Annualized: —</div>
-      </div>
-      <div class="card">
-        <div class="kpi-label">95% Expected Price Range</div>
-        <div class="kpi-val" id="kpi-range">—</div>
-        <div class="kpi-sub">Parametric 1-day 95% band</div>
-      </div>
-      <div class="card">
-        <div class="kpi-label">Value at Risk (95% / 99%)</div>
-        <div class="kpi-val" id="kpi-var">—</div>
-        <div class="kpi-sub" id="kpi-pos">Target position: —</div>
-      </div>
-    </div>
-
-    <div class="card chart-box">
-      <div class="chart-header">
-        <strong>Last 120 Bars: Predicted Volatility vs. Realized |Return| (%)</strong>
-        <div class="legend">
-          <span><span class="dot" style="background:var(--primary)"></span>Predicted Vol %</span>
-          <span><span class="dot" style="background:var(--accent)"></span>Realized |Return| %</span>
-          <span><span class="dot" style="background:var(--danger)"></span>VaR 95% Breach</span>
+    <main class="main">
+      <div class="topbar">
+        <div>
+          <h1 class="page-title" id="page-title">BTC/USDT risk desk</h1>
+          <div class="page-sub" id="page-sub">Next-session volatility, parametric VaR, and position sizing</div>
+        </div>
+        <div class="breach-readout" id="breach-badge">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10" />
+          </svg>
+          <span>Enter intraday price to test VaR breach</span>
         </div>
       </div>
-      <svg id="chart" viewBox="0 0 900 240" preserveAspectRatio="none"></svg>
-    </div>
 
-    <div class="card" style="overflow-x:auto">
-      <strong style="display:block;margin-bottom:10px">Multi-Model Next-Bar Risk Comparison</strong>
-      <table>
-        <thead>
-          <tr>
-            <th>Model</th>
-            <th>Daily Vol</th>
-            <th>Annual Vol</th>
-            <th>95% Price Range</th>
-            <th>VaR 95% ($)</th>
-            <th>VaR 99% ($)</th>
-            <th>Target Weight</th>
-            <th>Position ($)</th>
-          </tr>
-        </thead>
-        <tbody id="compare-body"></tbody>
-      </table>
-    </div>
+      <div id="error-box" class="error-banner" hidden></div>
+
+      <section class="stats-row" aria-label="Key risk metrics">
+        <div class="stat-card">
+          <div class="stat-label">Last close</div>
+          <div class="stat-value" id="kpi-close">—</div>
+          <div class="stat-delta" id="kpi-date">Session close</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Forecast daily volatility</div>
+          <div class="stat-value accent" id="kpi-vol">—</div>
+          <div class="stat-delta" id="kpi-ann">Annualized: —</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">95% expected price band</div>
+          <div class="stat-value" id="kpi-range" style="font-size: 20px;">—</div>
+          <div class="stat-delta">Parametric 1-bar horizon</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">VaR 95% / 99%</div>
+          <div class="stat-value" id="kpi-var">—</div>
+          <div class="stat-delta" id="kpi-pos">Target position: —</div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2 class="panel-title">120-bar predicted volatility vs. realized return magnitude</h2>
+          <div class="chart-legend">
+            <span class="legend-item"><span class="swatch" style="background: var(--accent);"></span>Predicted vol</span>
+            <span class="legend-item"><span class="swatch" style="background: var(--text-secondary);"></span>Realized |return|</span>
+            <span class="legend-item"><span class="swatch" style="background: var(--negative);"></span>VaR 95% breach</span>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <svg id="chart" class="chart-svg" viewBox="0 0 960 320" preserveAspectRatio="none" aria-label="Predicted volatility versus realized volatility chart"></svg>
+          <div id="tooltip" class="tooltip"></div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2 class="panel-title">Multi-model next-bar comparison</h2>
+          <span class="mono-meta" id="cap-meta">Capital $10,000.00</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Model</th>
+                <th>Daily vol</th>
+                <th>Annual vol</th>
+                <th>95% price band</th>
+                <th>VaR 95%</th>
+                <th>VaR 99%</th>
+                <th>Weight</th>
+                <th>Position</th>
+              </tr>
+            </thead>
+            <tbody id="compare-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
   </div>
 
   <script>
+    let activeSymbol = "BTC-USDT";
+    let currentSeries = [];
+
     const fmtUSD = (v) => "$" + Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+    function setActiveSymbol(sym) {
+      activeSymbol = sym;
+      document.querySelectorAll(".asset-btn").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.symbol === sym);
+      });
+      loadDashboard();
+    }
+
     async function loadDashboard() {
-      const symbol = document.getElementById("symbol").value;
       const model = document.getElementById("model").value;
       const capital = Number(document.getElementById("capital").value) || 10000;
       const intradayRaw = document.getElementById("intraday").value.trim();
@@ -204,43 +619,50 @@
       errBox.hidden = true;
 
       try {
-        const riskUrl = `/api/v1/risk/${symbol}?timeframe=1d&model=${model}` +
+        const riskUrl = `/api/v1/risk/${activeSymbol}?timeframe=1d&model=${model}` +
           (intradayRaw ? `&current_price=${encodeURIComponent(intradayRaw)}` : "");
         const [riskRes, cmpRes, serRes] = await Promise.all([
           fetch(riskUrl),
-          fetch(`/api/v1/compare/${symbol}?timeframe=1d&capital_usd=${capital}`),
-          fetch(`/api/v1/series/${symbol}?timeframe=1d&model=${model}&limit=120`)
+          fetch(`/api/v1/compare/${activeSymbol}?timeframe=1d&capital_usd=${capital}`),
+          fetch(`/api/v1/series/${activeSymbol}?timeframe=1d&model=${model}&limit=120`)
         ]);
 
-        if (!riskRes.ok) throw new Error((await riskRes.json()).detail || "Failed to load risk forecast");
+        if (!riskRes.ok) throw new Error((await riskRes.json()).detail || "Failed to load forecast");
         const risk = await riskRes.json();
         const cmp = await cmpRes.json();
         const ser = await serRes.json();
+        currentSeries = ser.points || [];
 
-        document.getElementById("as-of").textContent =
-          `${risk.symbol} • Model: ${risk.model.toUpperCase()} • As of ${risk.as_of_timestamp.slice(0, 10)}`;
+        const asOfDate = risk.as_of_timestamp.slice(0, 10);
+        document.getElementById("page-title").textContent = `${risk.symbol} risk desk`;
+        document.getElementById("page-sub").textContent = `Model ${risk.model.toUpperCase()} · 1-day forecast horizon`;
+        document.getElementById("as-of").textContent = `As of ${asOfDate}`;
+        document.getElementById("cap-meta").textContent = `Capital ${fmtUSD(capital)}`;
+
         document.getElementById("kpi-close").textContent = fmtUSD(risk.last_close);
-        document.getElementById("kpi-vol").textContent = `${(risk.sigma_pred * 100).toFixed(2)}% / day`;
-        document.getElementById("kpi-ann").textContent = `Annualized: ${(risk.annualized_volatility * 100).toFixed(1)}%`;
-        document.getElementById("kpi-range").textContent =
-          `${fmtUSD(risk.expected_low_95)} – ${fmtUSD(risk.expected_high_95)}`;
-        document.getElementById("kpi-var").textContent =
-          `${fmtUSD(capital * risk.var_95)} / ${fmtUSD(capital * risk.var_99)}`;
-        document.getElementById("kpi-pos").textContent =
-          `Target Position: ${(risk.target_weight * 100).toFixed(1)}% (${fmtUSD(capital * risk.target_weight)})`;
+        document.getElementById("kpi-date").textContent = `Close on ${asOfDate}`;
+        document.getElementById("kpi-vol").textContent = `${(risk.sigma_pred * 100).toFixed(2)}%`;
+        document.getElementById("kpi-ann").textContent = `${(risk.annualized_volatility * 100).toFixed(1)}% annualized`;
+        document.getElementById("kpi-range").textContent = `${fmtUSD(risk.expected_low_95)} – ${fmtUSD(risk.expected_high_95)}`;
+        document.getElementById("kpi-var").textContent = `${fmtUSD(capital * risk.var_95)} / ${fmtUSD(capital * risk.var_99)}`;
+        document.getElementById("kpi-pos").textContent = `Target ${(risk.target_weight * 100).toFixed(1)}% (${fmtUSD(capital * risk.target_weight)})`;
 
-        const breachEl = document.getElementById("kpi-breach");
+        const breachEl = document.getElementById("breach-badge");
+        breachEl.className = "breach-readout";
+        const breachText = breachEl.querySelector("span");
         if (risk.intraday_var_95_breach === null) {
-          breachEl.innerHTML = `<span class="badge badge-ok">Enter Intraday Price to test breach</span>`;
+          breachText.textContent = "Enter intraday price to test VaR breach";
         } else if (risk.intraday_var_95_breach) {
-          breachEl.innerHTML = `<span class="badge badge-danger">VAR BREACH (${(risk.intraday_return * 100).toFixed(2)}%)</span>`;
+          breachEl.classList.add("danger");
+          breachText.textContent = `VaR breach (${(risk.intraday_return * 100).toFixed(2)}% vs -${(risk.var_95 * 100).toFixed(2)}%)`;
         } else {
-          breachEl.innerHTML = `<span class="badge badge-ok">Within VaR (${(risk.intraday_return * 100).toFixed(2)}%)</span>`;
+          breachEl.classList.add("ok");
+          breachText.textContent = `Within 95% VaR (${(risk.intraday_return * 100).toFixed(2)}%)`;
         }
 
         const tbody = document.getElementById("compare-body");
         tbody.innerHTML = cmp.models.map((m) => `
-          <tr>
+          <tr class="${m.model === model ? "active-row" : ""}">
             <td>${m.model.toUpperCase()}</td>
             <td>${m.pred_vol_daily_pct.toFixed(2)}%</td>
             <td>${m.pred_vol_annual_pct.toFixed(1)}%</td>
@@ -252,49 +674,82 @@
           </tr>
         `).join("");
 
-        renderChart(ser.points);
-      } catch (e) {
-        errBox.textContent = e.message;
+        renderChart(currentSeries);
+      } catch (err) {
+        errBox.textContent = err.message;
         errBox.hidden = false;
       }
     }
 
     function renderChart(points) {
       const svg = document.getElementById("chart");
-      if (!points || points.length === 0) { svg.innerHTML = ""; return; }
-      const W = 900, H = 240, padL = 42, padR = 12, padT = 12, padB = 26;
-      const plotW = W - padL - padR, plotH = H - padT - padB;
-      const maxVal = Math.max(...points.map(p => Math.max(p.pred_vol_pct, p.realized_vol_pct)), 1.0) * 1.1;
+      const tooltip = document.getElementById("tooltip");
+      tooltip.classList.remove("visible");
 
-      const x = (i) => padL + (i / Math.max(points.length - 1, 1)) * plotW;
-      const y = (v) => padT + plotH - (v / maxVal) * plotH;
+      if (!points.length) {
+        svg.innerHTML = "";
+        return;
+      }
+
+      const W = 960, H = 320, pL = 48, pR = 16, pT = 16, pB = 28;
+      const pw = W - pL - pR;
+      const ph = H - pT - pB;
+      const maxVal = Math.max(...points.map((p) => Math.max(p.pred_vol_pct, p.realized_vol_pct)), 1.0) * 1.12;
+
+      const x = (i) => pL + (i / Math.max(points.length - 1, 1)) * pw;
+      const y = (v) => pT + ph - (v / maxVal) * ph;
+
+      const grid = [0, 0.25, 0.5, 0.75, 1].map((frac) => {
+        const val = maxVal * frac;
+        const yy = y(val).toFixed(1);
+        return `<line x1="${pL}" y1="${yy}" x2="${W - pR}" y2="${yy}" stroke="rgba(237,237,237,0.08)" stroke-dasharray="3,4" />
+                <text x="${pL - 8}" y="${Number(yy) + 4}" fill="#85858b" font-family="ui-monospace, monospace" font-size="12" text-anchor="end">${val.toFixed(1)}%</text>`;
+      }).join("");
 
       const realPath = points.map((p, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(p.realized_vol_pct).toFixed(1)}`).join(" ");
       const predPath = points.map((p, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(p.pred_vol_pct).toFixed(1)}`).join(" ");
       const breaches = points.map((p, i) => p.var_95_breach
-        ? `<circle cx="${x(i).toFixed(1)}" cy="${y(p.realized_vol_pct).toFixed(1)}" r="4" fill="#ef4444"><title>${p.timestamp.slice(0,10)}: ${p.realized_return_pct}%</title></circle>`
+        ? `<circle cx="${x(i).toFixed(1)}" cy="${y(p.realized_vol_pct).toFixed(1)}" r="4" fill="#e5484d" />`
         : "").join("");
 
-      const gridTicks = [0, 0.5, 1.0].map((frac) => {
-        const val = maxVal * frac;
-        const yy = y(val).toFixed(1);
-        return `<line x1="${padL}" y1="${yy}" x2="${W - padR}" y2="${yy}" stroke="#23304c" stroke-dasharray="3,3" />
-                <text x="${padL - 6}" y="${Number(yy) + 4}" fill="#8fa3c7" font-size="11" text-anchor="end">${val.toFixed(1)}%</text>`;
-      }).join("");
-
       svg.innerHTML = `
-        ${gridTicks}
-        <path d="${realPath}" fill="none" stroke="#22d3ee" stroke-width="1.5" opacity="0.75" />
+        ${grid}
+        <path d="${realPath}" fill="none" stroke="#a1a1a6" stroke-width="1.5" opacity="0.7" />
         <path d="${predPath}" fill="none" stroke="#3b82f6" stroke-width="2.2" />
         ${breaches}
-        <text x="${padL}" y="${H - 6}" fill="#8fa3c7" font-size="11">${points[0].timestamp.slice(0,10)}</text>
-        <text x="${W - padR}" y="${H - 6}" fill="#8fa3c7" font-size="11" text-anchor="end">${points[points.length - 1].timestamp.slice(0,10)}</text>
+        <line id="crosshair" x1="0" y1="${pT}" x2="0" y2="${pT + ph}" stroke="rgba(237,237,237,0.22)" stroke-dasharray="2,2" visibility="hidden" />
+        <text x="${pL}" y="${H - 6}" fill="#85858b" font-family="ui-monospace, monospace" font-size="12">${points[0].timestamp.slice(0, 10)}</text>
+        <text x="${W - pR}" y="${H - 6}" fill="#85858b" font-family="ui-monospace, monospace" font-size="12" text-anchor="end">${points[points.length - 1].timestamp.slice(0, 10)}</text>
       `;
+
+      svg.onmousemove = (evt) => {
+        const rect = svg.getBoundingClientRect();
+        const relX = ((evt.clientX - rect.left) / rect.width) * W;
+        const idx = Math.max(0, Math.min(points.length - 1, Math.round(((relX - pL) / pw) * (points.length - 1))));
+        const pt = points[idx];
+        const cx = x(idx).toFixed(1);
+        const line = document.getElementById("crosshair");
+        if (line) {
+          line.setAttribute("x1", cx);
+          line.setAttribute("x2", cx);
+          line.setAttribute("visibility", "visible");
+        }
+        tooltip.innerHTML = `${pt.timestamp.slice(0, 10)} · Close ${fmtUSD(pt.close)}<br/>Pred vol ${pt.pred_vol_pct.toFixed(2)}% · Realized ${pt.realized_return_pct.toFixed(2)}%${pt.var_95_breach ? " · VaR breach" : ""}`;
+        tooltip.classList.add("visible");
+      };
+
+      svg.onmouseleave = () => {
+        const line = document.getElementById("crosshair");
+        if (line) line.setAttribute("visibility", "hidden");
+        tooltip.classList.remove("visible");
+      };
     }
 
-    document.getElementById("refresh").addEventListener("click", loadDashboard);
-    document.getElementById("symbol").addEventListener("change", loadDashboard);
+    document.querySelectorAll(".asset-btn").forEach((btn) => {
+      btn.addEventListener("click", () => setActiveSymbol(btn.dataset.symbol));
+    });
     document.getElementById("model").addEventListener("change", loadDashboard);
+    document.getElementById("refresh").addEventListener("click", loadDashboard);
     loadDashboard();
   </script>
 </body>
