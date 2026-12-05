@@ -17,6 +17,7 @@ from src.api.schemas.risk import (
     LiveTickResponse,
     PredictionSeriesResponse,
     RiskReportResponse,
+    ValidationReportResponse,
 )
 from src.api.services.live_feed import LiveMarketFeed
 from src.api.services.risk_service import (
@@ -250,3 +251,20 @@ async def stream_live_ticks(
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@router.get("/api/v1/validation/{symbol}", response_model=ValidationReportResponse, tags=["risk"])
+def get_validation_report(
+    symbol: str,
+    request: Request,
+    timeframe: str = Query(default="1d"),
+    limit: int = Query(default=240, ge=30, le=1000),
+) -> ValidationReportResponse:
+    """Return ADF stationarity, EMA20/RSI(14) state, and out-of-sample reliability metrics."""
+    service = _get_service(request)
+    try:
+        return service.get_validation_report(symbol=symbol, timeframe=timeframe, limit=limit)
+    except SymbolNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except InsufficientHistoryError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc

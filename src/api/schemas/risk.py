@@ -59,6 +59,8 @@ class SeriesPoint(BaseModel):
     high: float
     low: float
     close: float
+    ema_20: float
+    rsi_14: float
     realized_return_pct: float
     realized_vol_pct: float
     pred_vol_pct: float
@@ -130,3 +132,35 @@ class LiveTickResponse(BaseModel):
     recommended_position_usd: float
     live_var_95_breach: bool
     live_var_99_breach: bool
+
+
+class ModelValidationItem(BaseModel):
+    """Out-of-sample reliability and backtest scorecard for a single model."""
+
+    model: str
+    n_obs: int
+    rmse_vol: float
+    mae_vol: float
+    qlike_vol: float
+    band_95_hit_rate_pct: float
+    var_95_breach_pct: float
+    var_95_breaches: int
+    kupiec_lr: float
+    kupiec_p_value: float
+    kupiec_passed: bool
+    reliability_grade: str
+    strategy_mdd_pct: float
+    benchmark_mdd_pct: float
+
+
+class ValidationReportResponse(BaseModel):
+    """Stationarity, technical indicator state, and model reliability validation report."""
+
+    symbol: str
+    timeframe: str
+    adf_p_value: float
+    is_stationary: bool
+    latest_ema_20: float
+    latest_rsi_14: float
+    rsi_regime: str
+    models: list[ModelValidationItem]

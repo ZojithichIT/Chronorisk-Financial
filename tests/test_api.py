@@ -97,7 +97,18 @@ def test_api_forecast_risk_dashboard_and_error_responses(tmp_path: Path) -> None
 
         ser_res = client.get("/api/v1/series/BTC-USDT?timeframe=1d&model=lightgbm&limit=30")
         assert ser_res.status_code == 200
-        assert len(ser_res.json()["points"]) == 30
+        pts = ser_res.json()["points"]
+        assert len(pts) == 30
+        assert "ema_20" in pts[0] and "rsi_14" in pts[0]
+
+        val_res = client.get("/api/v1/validation/BTC-USDT?timeframe=1d&limit=100")
+        assert val_res.status_code == 200
+        val_body = val_res.json()
+        assert val_body["latest_ema_20"] > 0.0
+        assert 0.0 <= val_body["latest_rsi_14"] <= 100.0
+        assert len(val_body["models"]) == 1
+        assert "kupiec_p_value" in val_body["models"][0]
+        assert "band_95_hit_rate_pct" in val_body["models"][0]
 
         last_close = float(btc_df["close"].iloc[-1])
         crash_price = last_close * 0.80

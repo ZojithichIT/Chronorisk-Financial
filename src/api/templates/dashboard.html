@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ChronoRisk — Live 15m Candles &amp; VaR Risk Desk</title>
+  <title>ChronoRisk — Live 15m Candles, Indicators &amp; Reliability Desk</title>
   <style>
     :root {
       color-scheme: dark;
@@ -17,6 +17,7 @@
       --text-secondary: #a1a1a6;
       --text-muted: #85858b;
       --accent: #3b82f6;
+      --amber: #f59e0b;
       --positive: #4cc38a;
       --negative: #e5484d;
       --ease: cubic-bezier(0.22, 1, 0.36, 1);
@@ -79,11 +80,7 @@
       color: var(--text-primary);
     }
 
-    .nav-group {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
+    .nav-group { display: flex; flex-direction: column; gap: 4px; }
 
     .section-label {
       font-size: 12px;
@@ -111,10 +108,7 @@
       transition: background-color 140ms var(--ease), color 140ms var(--ease), border-color 140ms var(--ease);
     }
 
-    .asset-btn:hover {
-      background: var(--bg-card);
-      color: var(--text-primary);
-    }
+    .asset-btn:hover { background: var(--bg-card); color: var(--text-primary); }
 
     .asset-btn.active {
       background: var(--bg-raised);
@@ -124,29 +118,11 @@
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
     }
 
-    .asset-meta {
-      font-family: var(--font-mono);
-      font-size: 12px;
-      color: var(--text-muted);
-    }
+    .asset-meta { font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); }
 
-    .control-stack {
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-
-    .field {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-
-    .field label {
-      font-size: 12px;
-      line-height: 16px;
-      color: var(--text-secondary);
-    }
+    .control-stack { display: flex; flex-direction: column; gap: 12px; }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 12px; line-height: 16px; color: var(--text-secondary); }
 
     .field select,
     .field input {
@@ -160,7 +136,6 @@
       font-family: inherit;
       font-size: 13px;
       font-variant-numeric: tabular-nums;
-      transition: border-color 140ms var(--ease), background-color 140ms var(--ease);
     }
 
     .toggle-row {
@@ -177,12 +152,7 @@
       cursor: pointer;
     }
 
-    .toggle-row input[type="checkbox"] {
-      accent-color: var(--accent);
-      width: 16px;
-      height: 16px;
-      cursor: pointer;
-    }
+    .toggle-row input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px; cursor: pointer; }
 
     .field select:focus,
     .field input:focus,
@@ -225,22 +195,8 @@
       gap: 4px;
     }
 
-    .status-line {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 12px;
-      color: var(--text-secondary);
-    }
-
-    .live-dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: var(--positive);
-      flex-shrink: 0;
-    }
-
+    .status-line { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-secondary); }
+    .live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--positive); flex-shrink: 0; }
     .live-dot.cached { background: var(--text-muted); }
 
     .mono-meta {
@@ -255,7 +211,7 @@
       padding: 24px 32px;
       display: flex;
       flex-direction: column;
-      gap: 24px;
+      gap: 20px;
       min-width: 0;
     }
 
@@ -267,27 +223,10 @@
       gap: 16px;
     }
 
-    .page-title {
-      margin: 0;
-      font-size: 28px;
-      line-height: 1.15;
-      font-weight: 500;
-      color: var(--text-primary);
-    }
+    .page-title { margin: 0; font-size: 28px; line-height: 1.15; font-weight: 500; color: var(--text-primary); }
+    .page-sub { margin-top: 4px; font-size: 13px; line-height: 20px; color: var(--text-secondary); }
 
-    .page-sub {
-      margin-top: 4px;
-      font-size: 13px;
-      line-height: 20px;
-      color: var(--text-secondary);
-    }
-
-    .topbar-right {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 12px;
-    }
+    .topbar-right { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 
     .countdown-pill {
       padding: 8px 12px;
@@ -335,17 +274,13 @@
       background: var(--bg-card);
       border: 1px solid var(--hairline);
       border-radius: 12px;
-      padding: 20px;
+      padding: 16px 20px;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 6px;
     }
 
-    .stat-label {
-      font-size: 12px;
-      line-height: 16px;
-      color: var(--text-muted);
-    }
+    .stat-label { font-size: 12px; line-height: 16px; color: var(--text-muted); }
 
     .stat-value {
       font-family: var(--font-mono);
@@ -360,12 +295,24 @@
     .stat-value.up { color: var(--positive); }
     .stat-value.down { color: var(--negative); }
 
-    .stat-delta {
-      font-size: 13px;
-      line-height: 20px;
-      color: var(--text-secondary);
-      font-variant-numeric: tabular-nums;
+    .stat-delta { font-size: 13px; line-height: 20px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+
+    .indicator-strip {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 12px;
+      padding: 12px 16px;
+      background: var(--bg-card);
+      border: 1px solid var(--hairline);
+      border-radius: 12px;
     }
+
+    .ind-item { display: flex; flex-direction: column; gap: 2px; }
+    .ind-label { font-size: 12px; color: var(--text-muted); }
+    .ind-val { font-family: var(--font-mono); font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--text-primary); }
+    .ind-val.pass { color: var(--positive); }
+    .ind-val.warn { color: var(--negative); }
+    .ind-val.amber { color: var(--amber); }
 
     .panel {
       background: var(--bg-card);
@@ -383,20 +330,8 @@
       margin-bottom: 16px;
     }
 
-    .panel-title {
-      font-size: 15px;
-      line-height: 20px;
-      font-weight: 500;
-      color: var(--text-primary);
-      margin: 0;
-    }
-
-    .chart-controls {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 16px;
-    }
+    .panel-title { font-size: 15px; line-height: 20px; font-weight: 500; color: var(--text-primary); margin: 0; }
+    .chart-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
 
     .segmented {
       display: inline-flex;
@@ -427,36 +362,13 @@
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
     }
 
-    .chart-legend {
-      display: flex;
-      align-items: center;
-      gap: 16px;
-      font-size: 12px;
-      color: var(--text-secondary);
-    }
+    .chart-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; font-size: 12px; color: var(--text-secondary); }
+    .legend-item { display: inline-flex; align-items: center; gap: 6px; }
+    .swatch { width: 8px; height: 8px; border-radius: 50%; }
 
-    .legend-item {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .swatch {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-    }
-
-    .chart-wrap {
-      position: relative;
-      width: 100%;
-    }
-
-    .chart-svg {
-      width: 100%;
-      height: 360px;
-      display: block;
-    }
+    .chart-wrap { position: relative; width: 100%; }
+    .chart-svg { width: 100%; height: 340px; display: block; }
+    .rsi-svg { width: 100%; height: 84px; display: block; margin-top: 8px; border-top: 1px solid var(--hairline); padding-top: 4px; }
 
     .tooltip {
       position: absolute;
@@ -477,56 +389,35 @@
     }
 
     .tooltip.visible { opacity: 1; }
-
     .table-wrap { overflow-x: auto; }
 
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 13px;
-      font-variant-numeric: tabular-nums;
-    }
-
-    th, td {
-      height: 40px;
-      padding: 0 12px;
-      text-align: right;
-      border-bottom: 1px solid var(--hairline);
-      white-space: nowrap;
-    }
-
-    th {
-      font-size: 12px;
-      font-weight: 400;
-      color: var(--text-muted);
-    }
-
+    table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+    th, td { height: 40px; padding: 0 12px; text-align: right; border-bottom: 1px solid var(--hairline); white-space: nowrap; }
+    th { font-size: 12px; font-weight: 400; color: var(--text-muted); }
     th:first-child, td:first-child { text-align: left; }
     td:not(:first-child) { font-family: var(--font-mono); }
 
     tbody tr { transition: background-color 140ms var(--ease); }
     tbody tr:hover { background: rgba(255, 255, 255, 0.03); }
+    tbody tr.active-row { background: var(--bg-raised); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08); }
+    tbody tr.active-row td:first-child { color: var(--accent); font-weight: 500; }
 
-    tbody tr.active-row {
-      background: var(--bg-raised);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
-    }
+    .grade { font-family: var(--font-mono); font-size: 12px; font-weight: 500; }
+    .grade.pass { color: var(--positive); }
+    .grade.warn { color: var(--negative); }
 
-    tbody tr.active-row td:first-child {
-      color: var(--accent);
-      font-weight: 500;
-    }
-
-    @media (max-width: 1024px) {
+    @media (max-width: 1120px) {
       .app-shell { grid-template-columns: 1fr; }
       .sidebar { border-right: none; border-bottom: 1px solid var(--hairline); }
       .stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .indicator-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
 
     @media (max-width: 640px) {
       .main { padding: 16px; }
       .stats-row { grid-template-columns: 1fr; }
-      .chart-svg { height: 260px; }
+      .indicator-strip { grid-template-columns: 1fr; }
+      .chart-svg { height: 240px; }
     }
   </style>
 </head>
@@ -601,7 +492,7 @@
       <div class="topbar">
         <div>
           <h1 class="page-title" id="page-title">BTC/USDT · 15m risk desk</h1>
-          <div class="page-sub" id="page-sub">Real-time Binance candlesticks with 15-minute ahead volatility &amp; VaR</div>
+          <div class="page-sub" id="page-sub">Live Binance candles with EMA20, RSI(14), 95% forecast envelope, and Kupiec validation</div>
         </div>
         <div class="topbar-right">
           <div class="countdown-pill" id="countdown-pill">Candle close: --:--</div>
@@ -618,7 +509,7 @@
 
       <section class="stats-row" aria-label="Key risk metrics">
         <div class="stat-card">
-          <div class="stat-label" id="lbl-price">Live spot price</div>
+          <div class="stat-label">Live spot price</div>
           <div class="stat-value" id="kpi-close">—</div>
           <div class="stat-delta" id="kpi-date">Candle move: —</div>
         </div>
@@ -639,20 +530,68 @@
         </div>
       </section>
 
+      <section class="indicator-strip" aria-label="Indicators and statistical validation">
+        <div class="ind-item">
+          <span class="ind-label">EMA 20</span>
+          <span class="ind-val amber" id="ind-ema">—</span>
+        </div>
+        <div class="ind-item">
+          <span class="ind-label">RSI (14)</span>
+          <span class="ind-val" id="ind-rsi">—</span>
+        </div>
+        <div class="ind-item">
+          <span class="ind-label">95% band hit-rate (240 bars)</span>
+          <span class="ind-val" id="ind-hit">—</span>
+        </div>
+        <div class="ind-item">
+          <span class="ind-label">Kupiec POF reliability</span>
+          <span class="ind-val" id="ind-kupiec">—</span>
+        </div>
+        <div class="ind-item">
+          <span class="ind-label">ADF stationarity</span>
+          <span class="ind-val" id="ind-adf">—</span>
+        </div>
+      </section>
+
       <section class="panel">
         <div class="panel-head">
-          <h2 class="panel-title" id="chart-title">Live OHLC candles &amp; next-15m 95% forecast band</h2>
+          <h2 class="panel-title" id="chart-title">Live OHLC candles, EMA20 &amp; 95% forecast envelope</h2>
           <div class="chart-controls">
             <div class="segmented" role="tablist" aria-label="Chart view">
-              <button type="button" class="seg-btn active" id="tab-candles">Live candles</button>
+              <button type="button" class="seg-btn active" id="tab-candles">Candles + EMA20 + RSI</button>
               <button type="button" class="seg-btn" id="tab-vol">Volatility &amp; VaR</button>
             </div>
             <div class="chart-legend" id="chart-legend"></div>
           </div>
         </div>
         <div class="chart-wrap">
-          <svg id="chart" class="chart-svg" viewBox="0 0 960 360" preserveAspectRatio="none" aria-label="Live market and risk chart"></svg>
+          <svg id="chart" class="chart-svg" viewBox="0 0 960 340" preserveAspectRatio="none" aria-label="Live market and risk chart"></svg>
+          <svg id="rsi-chart" class="rsi-svg" viewBox="0 0 960 84" preserveAspectRatio="none" aria-label="RSI 14 oscillator"></svg>
           <div id="tooltip" class="tooltip"></div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2 class="panel-title">Model reliability &amp; backtest validation (last 240 closed bars)</h2>
+          <span class="mono-meta">Target VaR95 breach ~5.0% · Kupiec p &ge; 0.05 = PASS</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Model</th>
+                <th>95% hit-rate</th>
+                <th>VaR95 breach</th>
+                <th>Kupiec p</th>
+                <th>Reliability</th>
+                <th>RMSE vol</th>
+                <th>QLIKE</th>
+                <th>Strategy MDD vs B&amp;H</th>
+              </tr>
+            </thead>
+            <tbody id="validation-body"></tbody>
+          </table>
         </div>
       </section>
 
@@ -689,6 +628,7 @@
     let closedSeries = [];
     let liveCandle = null;
     let latestForecast = null;
+    let latestValidation = null;
     let binanceWs = null;
     let sseSource = null;
     let barCloseEpochMs = null;
@@ -722,6 +662,13 @@
         const sign = retPct >= 0 ? "+" : "";
         document.getElementById("kpi-date").textContent = `Open ${fmtUSD(openRef)} (${sign}${retPct.toFixed(2)}%)`;
 
+        if (latestValidation && latestValidation.latest_ema_20) {
+          const ema = latestValidation.latest_ema_20;
+          const diffPct = ((price - ema) / ema) * 100.0;
+          const dSign = diffPct >= 0 ? "+" : "";
+          document.getElementById("ind-ema").textContent = `${fmtUSD(ema)} (${dSign}${diffPct.toFixed(2)}%)`;
+        }
+
         if (latestForecast) {
           const breachEl = document.getElementById("breach-badge");
           breachEl.className = "breach-readout";
@@ -749,7 +696,7 @@
       barCloseEpochMs = Date.parse(tick.next_bar_close_time);
 
       document.getElementById("page-title").textContent = `${tick.symbol} · ${tick.timeframe} risk desk`;
-      document.getElementById("page-sub").textContent = `Model ${tick.model.toUpperCase()} · ${tick.timeframe} ahead volatility & VaR`;
+      document.getElementById("page-sub").textContent = `Model ${tick.model.toUpperCase()} · EMA20, RSI(14), and 95% forecast envelope`;
       document.getElementById("lbl-vol").textContent = `Next ${tick.timeframe} volatility`;
       document.getElementById("kpi-horizon").textContent = `Next ${tick.timeframe} bar envelope`;
       document.getElementById("kpi-vol").textContent = `${tick.pred_vol_pct.toFixed(2)}%`;
@@ -773,6 +720,41 @@
       }
     }
 
+    function applyValidationUI(valReport, activeModel) {
+      latestValidation = valReport;
+      const rsiEl = document.getElementById("ind-rsi");
+      rsiEl.textContent = `${valReport.latest_rsi_14.toFixed(1)} · ${valReport.rsi_regime}`;
+      rsiEl.className = "ind-val " + (valReport.rsi_regime === "Overbought" ? "warn" : (valReport.rsi_regime === "Oversold" ? "pass" : ""));
+
+      const adfEl = document.getElementById("ind-adf");
+      adfEl.textContent = `p=${valReport.adf_p_value < 0.001 ? "<0.001" : valReport.adf_p_value.toFixed(3)} · ${valReport.is_stationary ? "Stationary" : "Non-stat"}`;
+      adfEl.className = "ind-val " + (valReport.is_stationary ? "pass" : "warn");
+
+      const activeRow = valReport.models.find((m) => m.model === activeModel) || valReport.models[0];
+      if (activeRow) {
+        const hitEl = document.getElementById("ind-hit");
+        hitEl.textContent = `${activeRow.band_95_hit_rate_pct.toFixed(1)}% (target 95%)`;
+        hitEl.className = "ind-val " + (activeRow.band_95_hit_rate_pct >= 90.0 ? "pass" : "warn");
+
+        const kupEl = document.getElementById("ind-kupiec");
+        kupEl.textContent = `p=${activeRow.kupiec_p_value.toFixed(3)} · ${activeRow.reliability_grade}`;
+        kupEl.className = "ind-val " + (activeRow.kupiec_passed ? "pass" : "warn");
+      }
+
+      document.getElementById("validation-body").innerHTML = valReport.models.map((m) => `
+        <tr class="${m.model === activeModel ? "active-row" : ""}">
+          <td>${m.model.toUpperCase()}</td>
+          <td>${m.band_95_hit_rate_pct.toFixed(1)}%</td>
+          <td>${m.var_95_breach_pct.toFixed(2)}% (${m.var_95_breaches}/${m.n_obs})</td>
+          <td>${m.kupiec_p_value.toFixed(4)}</td>
+          <td><span class="grade ${m.kupiec_passed ? "pass" : "warn"}">${m.reliability_grade}</span></td>
+          <td>${m.rmse_vol.toFixed(5)}</td>
+          <td>${m.qlike_vol.toFixed(4)}</td>
+          <td>${m.strategy_mdd_pct.toFixed(2)}% vs ${m.benchmark_mdd_pct.toFixed(2)}%</td>
+        </tr>
+      `).join("");
+    }
+
     async function loadStaticPanels() {
       const model = document.getElementById("model").value;
       const capital = Number(document.getElementById("capital").value) || 10000;
@@ -780,23 +762,25 @@
       errBox.hidden = true;
 
       try {
-        const [liveRes, cmpRes, serRes] = await Promise.all([
+        const [liveRes, cmpRes, serRes, valRes] = await Promise.all([
           fetch(`/api/v1/live/${activeSymbol}?timeframe=${activeTimeframe}&model=${model}&capital_usd=${capital}`),
           fetch(`/api/v1/compare/${activeSymbol}?timeframe=${activeTimeframe}&capital_usd=${capital}`),
-          fetch(`/api/v1/series/${activeSymbol}?timeframe=${activeTimeframe}&model=${model}&limit=100`)
+          fetch(`/api/v1/series/${activeSymbol}?timeframe=${activeTimeframe}&model=${model}&limit=100`),
+          fetch(`/api/v1/validation/${activeSymbol}?timeframe=${activeTimeframe}&limit=240`)
         ]);
 
         if (!liveRes.ok) throw new Error((await liveRes.json()).detail || "Failed to load forecast");
         const tick = await liveRes.json();
         const cmp = await cmpRes.json();
         const ser = await serRes.json();
+        const val = await valRes.json();
         closedSeries = ser.points || [];
 
+        applyValidationUI(val, model);
         applyForecastMeta(tick);
         document.getElementById("cap-meta").textContent = `Capital ${fmtUSD(capital)}`;
 
-        const tbody = document.getElementById("compare-body");
-        tbody.innerHTML = cmp.models.map((m) => `
+        document.getElementById("compare-body").innerHTML = cmp.models.map((m) => `
           <tr class="${m.model === model ? "active-row" : ""}">
             <td>${m.model.toUpperCase()}</td>
             <td>${m.pred_vol_daily_pct.toFixed(2)}%</td>
@@ -817,15 +801,8 @@
     }
 
     function disconnectStreams() {
-      if (binanceWs) {
-        binanceWs.onclose = null;
-        binanceWs.close();
-        binanceWs = null;
-      }
-      if (sseSource) {
-        sseSource.close();
-        sseSource = null;
-      }
+      if (binanceWs) { binanceWs.onclose = null; binanceWs.close(); binanceWs = null; }
+      if (sseSource) { sseSource.close(); sseSource = null; }
     }
 
     function connectLiveStreams() {
@@ -867,9 +844,7 @@
           };
           binanceWs.onerror = () => connectFallbackSSE();
           binanceWs.onclose = () => {
-            if (document.getElementById("auto-stream").checked && activeSymbol === "BTC-USDT") {
-              connectFallbackSSE();
-            }
+            if (document.getElementById("auto-stream").checked && activeSymbol === "BTC-USDT") connectFallbackSSE();
           };
           return;
         } catch (_) {
@@ -877,7 +852,6 @@
           return;
         }
       }
-
       connectFallbackSSE();
     }
 
@@ -888,23 +862,25 @@
       const url = `/api/v1/stream/${activeSymbol}?timeframe=${activeTimeframe}&model=${model}&capital_usd=${capital}&interval_sec=5`;
       sseSource = new EventSource(url);
       sseSource.onmessage = (evt) => {
-        try {
-          applyForecastMeta(JSON.parse(evt.data));
-        } catch (_) {}
+        try { applyForecastMeta(JSON.parse(evt.data)); } catch (_) {}
       };
     }
 
     function renderActiveChart() {
       const legend = document.getElementById("chart-legend");
+      const rsiSvg = document.getElementById("rsi-chart");
       if (chartMode === "candles") {
-        document.getElementById("chart-title").textContent = `Live OHLC candles & next-${activeTimeframe} 95% forecast band`;
+        rsiSvg.style.display = "block";
+        document.getElementById("chart-title").textContent = `Live OHLC candles, EMA20 & 95% forecast envelope`;
         legend.innerHTML = `
-          <span class="legend-item"><span class="swatch" style="background: var(--positive);"></span>Up candle</span>
-          <span class="legend-item"><span class="swatch" style="background: var(--negative);"></span>Down candle</span>
-          <span class="legend-item"><span class="swatch" style="background: var(--accent);"></span>95% forecast zone</span>
+          <span class="legend-item"><span class="swatch" style="background: var(--positive);"></span>Up</span>
+          <span class="legend-item"><span class="swatch" style="background: var(--negative);"></span>Down / Breach</span>
+          <span class="legend-item"><span class="swatch" style="background: var(--amber);"></span>EMA 20</span>
+          <span class="legend-item"><span class="swatch" style="background: var(--accent);"></span>95% envelope</span>
         `;
         renderCandlestickChart();
       } else {
+        rsiSvg.style.display = "none";
         document.getElementById("chart-title").textContent = `100-bar predicted volatility vs. realized return magnitude`;
         legend.innerHTML = `
           <span class="legend-item"><span class="swatch" style="background: var(--accent);"></span>Predicted vol</span>
@@ -917,21 +893,26 @@
 
     function renderCandlestickChart() {
       const svg = document.getElementById("chart");
+      const rsiSvg = document.getElementById("rsi-chart");
       const tooltip = document.getElementById("tooltip");
       const candles = closedSeries.slice(-64).map((p) => ({ ...p, isLive: false }));
 
       if (liveCandle) {
         const last = candles[candles.length - 1];
         if (last && last.timestamp.slice(0, 16) === liveCandle.timestamp.slice(0, 16)) {
-          candles[candles.length - 1] = liveCandle;
+          candles[candles.length - 1] = { ...last, ...liveCandle };
         } else {
-          candles.push(liveCandle);
+          candles.push({
+            ...liveCandle,
+            ema_20: last ? last.ema_20 : liveCandle.close,
+            rsi_14: last ? last.rsi_14 : 50.0
+          });
         }
       }
 
-      if (!candles.length) { svg.innerHTML = ""; return; }
+      if (!candles.length) { svg.innerHTML = ""; rsiSvg.innerHTML = ""; return; }
 
-      const W = 960, H = 360, pL = 16, pR = 86, pT = 16, pB = 28;
+      const W = 960, H = 340, pL = 16, pR = 86, pT = 16, pB = 26;
       const pw = W - pL - pR;
       const ph = H - pT - pB;
       const forecastSlots = 3;
@@ -939,13 +920,13 @@
       const stepX = pw / totalSlots;
       const bodyW = Math.max(3, Math.min(10, stepX * 0.62));
 
-      let minP = Math.min(...candles.map((c) => c.low));
-      let maxP = Math.max(...candles.map((c) => c.high));
+      let minP = Math.min(...candles.map((c) => Math.min(c.low, c.expected_low_95 || c.low)));
+      let maxP = Math.max(...candles.map((c) => Math.max(c.high, c.expected_high_95 || c.high)));
       if (latestForecast) {
         minP = Math.min(minP, latestForecast.expected_low_95);
         maxP = Math.max(maxP, latestForecast.expected_high_95);
       }
-      const pad = Math.max((maxP - minP) * 0.08, 1e-4);
+      const pad = Math.max((maxP - minP) * 0.06, 1e-4);
       minP -= pad;
       maxP += pad;
 
@@ -959,6 +940,19 @@
                 <text x="${W - pR + 8}" y="${Number(yy) + 4}" fill="#85858b" font-family="ui-monospace, monospace" font-size="11">${val.toLocaleString("en-US", { maximumFractionDigits: 2 })}</text>`;
       }).join("");
 
+      const histEnv = candles.filter((c) => c.expected_high_95 && c.expected_low_95);
+      let envSvg = "";
+      if (histEnv.length > 1) {
+        const upperPts = histEnv.map((c, i) => `${x(i).toFixed(1)},${y(c.expected_high_95).toFixed(1)}`).join(" ");
+        const lowerPts = histEnv.slice().reverse().map((c, revI) => {
+          const i = histEnv.length - 1 - revI;
+          return `${x(i).toFixed(1)},${y(c.expected_low_95).toFixed(1)}`;
+        }).join(" ");
+        envSvg = `<polygon points="${upperPts} ${lowerPts}" fill="rgba(59,130,246,0.09)" />`;
+      }
+
+      const emaPts = candles.filter((c) => c.ema_20).map((c, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(c.ema_20).toFixed(1)}`).join(" ");
+
       const barsSvg = candles.map((c, i) => {
         const cx = x(i);
         const up = c.close >= c.open;
@@ -967,8 +961,10 @@
         const yTop = y(Math.max(c.open, c.close));
         const yBot = y(Math.min(c.open, c.close));
         const h = Math.max(1.5, yBot - yTop);
+        const breachDot = c.var_95_breach ? `<circle cx="${cx.toFixed(1)}" cy="${(yLow + 7).toFixed(1)}" r="3" fill="#e5484d" />` : "";
         return `<line x1="${cx.toFixed(1)}" y1="${yHigh.toFixed(1)}" x2="${cx.toFixed(1)}" y2="${yLow.toFixed(1)}" stroke="${col}" stroke-width="1.2" />
-                <rect x="${(cx - bodyW / 2).toFixed(1)}" y="${yTop.toFixed(1)}" width="${bodyW.toFixed(1)}" height="${h.toFixed(1)}" rx="1" fill="${col}" ${c.isLive ? 'opacity="0.95"' : 'opacity="0.88"'} />`;
+                <rect x="${(cx - bodyW / 2).toFixed(1)}" y="${yTop.toFixed(1)}" width="${bodyW.toFixed(1)}" height="${h.toFixed(1)}" rx="1" fill="${col}" opacity="0.9" />
+                ${breachDot}`;
       }).join("");
 
       let forecastZoneSvg = "";
@@ -978,7 +974,7 @@
         const yHi = y(latestForecast.expected_high_95);
         const yLo = y(latestForecast.expected_low_95);
         forecastZoneSvg = `
-          <rect x="${fxStart.toFixed(1)}" y="${yHi.toFixed(1)}" width="${fxWidth.toFixed(1)}" height="${Math.max(2, yLo - yHi).toFixed(1)}" fill="rgba(59,130,246,0.14)" stroke="rgba(59,130,246,0.55)" stroke-dasharray="3,3" rx="4" />
+          <rect x="${fxStart.toFixed(1)}" y="${yHi.toFixed(1)}" width="${fxWidth.toFixed(1)}" height="${Math.max(2, yLo - yHi).toFixed(1)}" fill="rgba(59,130,246,0.16)" stroke="rgba(59,130,246,0.6)" stroke-dasharray="3,3" rx="4" />
           <text x="${(fxStart + fxWidth / 2).toFixed(1)}" y="${(yHi - 5).toFixed(1)}" fill="#3b82f6" font-family="ui-monospace, monospace" font-size="11" text-anchor="middle">95% +${activeTimeframe}</text>
         `;
       }
@@ -996,12 +992,26 @@
 
       svg.innerHTML = `
         ${grid}
+        ${envSvg}
         ${forecastZoneSvg}
+        <path d="${emaPts}" fill="none" stroke="#f59e0b" stroke-width="1.6" />
         ${barsSvg}
         ${livePriceLine}
         <line id="crosshair" x1="0" y1="${pT}" x2="0" y2="${pT + ph}" stroke="rgba(237,237,237,0.22)" stroke-dasharray="2,2" visibility="hidden" />
         <text x="${pL}" y="${H - 6}" fill="#85858b" font-family="ui-monospace, monospace" font-size="12">${fmtLabel(candles[0].timestamp)}</text>
         <text x="${W - pR}" y="${H - 6}" fill="#85858b" font-family="ui-monospace, monospace" font-size="12" text-anchor="end">${fmtLabel(lastC.timestamp)}</text>
+      `;
+
+      // RSI(14) sub-panel
+      const rH = 84, rpT = 10, rpB = 12, rpH = rH - rpT - rpB;
+      const yRsi = (v) => rpT + rpH - (Math.max(0, Math.min(100, v)) / 100) * rpH;
+      const rsiPath = candles.map((c, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${yRsi(c.rsi_14 || 50).toFixed(1)}`).join(" ");
+      rsiSvg.innerHTML = `
+        <line x1="${pL}" y1="${yRsi(70).toFixed(1)}" x2="${W - pR}" y2="${yRsi(70).toFixed(1)}" stroke="rgba(229,72,77,0.3)" stroke-dasharray="3,3" />
+        <line x1="${pL}" y1="${yRsi(30).toFixed(1)}" x2="${W - pR}" y2="${yRsi(30).toFixed(1)}" stroke="rgba(76,195,138,0.3)" stroke-dasharray="3,3" />
+        <path d="${rsiPath}" fill="none" stroke="#a1a1a6" stroke-width="1.5" />
+        <text x="${W - pR + 8}" y="${yRsi(70) + 4}" fill="#85858b" font-family="ui-monospace, monospace" font-size="11">RSI 70</text>
+        <text x="${W - pR + 8}" y="${yRsi(30) + 4}" fill="#85858b" font-family="ui-monospace, monospace" font-size="11">RSI 30</text>
       `;
 
       svg.onmousemove = (evt) => {
@@ -1011,12 +1021,9 @@
         const pt = candles[idx];
         const cx = x(idx).toFixed(1);
         const line = document.getElementById("crosshair");
-        if (line) {
-          line.setAttribute("x1", cx);
-          line.setAttribute("x2", cx);
-          line.setAttribute("visibility", "visible");
-        }
-        tooltip.innerHTML = `${fmtLabel(pt.timestamp)}${pt.isLive ? " · LIVE" : ""}<br/>O ${fmtUSD(pt.open)} · H ${fmtUSD(pt.high)} · L ${fmtUSD(pt.low)} · C ${fmtUSD(pt.close)}`;
+        if (line) { line.setAttribute("x1", cx); line.setAttribute("x2", cx); line.setAttribute("visibility", "visible"); }
+        const bandInfo = pt.expected_low_95 ? ` · 95% [${fmtUSD(pt.expected_low_95)}–${fmtUSD(pt.expected_high_95)}]` : "";
+        tooltip.innerHTML = `${fmtLabel(pt.timestamp)}${pt.isLive ? " · LIVE" : ""}<br/>O ${fmtUSD(pt.open)} · H ${fmtUSD(pt.high)} · L ${fmtUSD(pt.low)} · C ${fmtUSD(pt.close)}<br/>EMA20 ${fmtUSD(pt.ema_20 || pt.close)} · RSI ${(pt.rsi_14 || 50).toFixed(1)}${bandInfo}`;
         tooltip.classList.add("visible");
       };
 
@@ -1035,7 +1042,7 @@
 
       if (!points.length) { svg.innerHTML = ""; return; }
 
-      const W = 960, H = 360, pL = 48, pR = 16, pT = 16, pB = 28;
+      const W = 960, H = 340, pL = 48, pR = 16, pT = 16, pB = 28;
       const pw = W - pL - pR;
       const ph = H - pT - pB;
       const maxVal = Math.max(...points.map((p) => Math.max(p.pred_vol_pct, p.realized_vol_pct)), 0.5) * 1.12;
@@ -1075,11 +1082,7 @@
         const pt = points[idx];
         const cx = x(idx).toFixed(1);
         const line = document.getElementById("crosshair");
-        if (line) {
-          line.setAttribute("x1", cx);
-          line.setAttribute("x2", cx);
-          line.setAttribute("visibility", "visible");
-        }
+        if (line) { line.setAttribute("x1", cx); line.setAttribute("x2", cx); line.setAttribute("visibility", "visible"); }
         tooltip.innerHTML = `${fmtLabel(pt.timestamp)} · Close ${fmtUSD(pt.close)}<br/>Pred vol ${pt.pred_vol_pct.toFixed(2)}% · Realized ${pt.realized_return_pct.toFixed(2)}%${pt.var_95_breach ? " · VaR breach" : ""}`;
         tooltip.classList.add("visible");
       };

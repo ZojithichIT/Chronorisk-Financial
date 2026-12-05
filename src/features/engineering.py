@@ -24,6 +24,7 @@ class FeatureConfig:
     return_lags: tuple[int, ...] = (1, 2, 3, 5, 10)
     vol_windows: tuple[int, ...] = (5, 10, 21, 63)
     ewma_lambda: float = 0.94
+    ema_period: int = 20
     rsi_period: int = 14
     atr_period: int = 14
     bb_window: int = 20
@@ -124,6 +125,9 @@ def build_features(
         period=cfg.atr_period,
     )
     out[f"rsi_{cfg.rsi_period}"] = _compute_rsi(close=close, period=cfg.rsi_period)
+
+    ema_line = close.ewm(span=cfg.ema_period, adjust=False, min_periods=cfg.ema_period).mean()
+    out[f"ema_{cfg.ema_period}_dist_pct"] = np.log((close + _EPS) / (ema_line + _EPS))
 
     ema_fast = close.ewm(span=12, adjust=False).mean()
     ema_slow = close.ewm(span=26, adjust=False).mean()

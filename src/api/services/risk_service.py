@@ -13,14 +13,23 @@ from src.api.schemas.risk import (
     AllModelsForecastResponse,
     ForecastResponse,
     ModelComparisonItem,
+    ModelValidationItem,
     PredictionSeriesResponse,
     RiskReportResponse,
     SeriesPoint,
+    ValidationReportResponse,
 )
 from src.config import get_settings
-from src.evaluation.backtest import compute_vol_target_weights
-from src.evaluation.risk_metrics import compute_parametric_var
+from src.evaluation.backtest import BacktestConfig, compute_vol_target_weights, run_volatility_target_backtest
+from src.evaluation.risk_metrics import (
+    compute_parametric_var,
+    kupiec_pof_test,
+    mae,
+    qlike,
+    rmse,
+)
 from src.features.engineering import build_features
+from src.features.stationarity import run_adf_test
 from src.ingestion.storage import load_from_parquet, symbol_to_filename
 from src.utils.logging import get_logger
 
@@ -290,6 +299,7 @@ class RiskService:
         start_pos = max(0, (n_bars - 1) - limit)
         points: list[SeriesPoint] = []
         var95_all = compute_parametric_var(pred.mu, pred.sigma, alpha=0.95)
+        ema_20_series = valid_df["close"].ewm(span=20, adjust=False).mean()
 
         for idx in range(start_pos, n_bars - 1):
             next_ret = float(valid_df["log_return"].iloc[idx + 1])
@@ -305,6 +315,8 @@ class RiskService:
                     high=round(float(valid_df["high"].iloc[idx + 1]), 2),
                     low=round(float(valid_df["low"].iloc[idx + 1]), 2),
                     close=round(float(valid_df["close"].iloc[idx + 1]), 2),
+                    ema_20=round(float(ema_20_series.iloc[idx + 1]), 2),
+                    rsi_14=round(float(valid_df["rsi_14"].iloc[idx + 1]), 2),
                     realized_return_pct=round(next_ret * 100.0, 3),
                     realized_vol_pct=round(abs(next_ret) * 100.0, 3),
                     pred_vol_pct=round(sig_t * 100.0, 3),
@@ -320,4 +332,112 @@ class RiskService:
             timeframe=timeframe,
             model=model_name,
             points=points,
+        )
+
+    def get_validation_report(
+        self,
+        symbol: str,
+        timeframe: str = "1d",
+        limit: int = 240,
+    ) -> ValidationReportResponse:
+        """Evaluate stationarity, EMA20/RSI(14) state, and statistical reliability across models."""
+        resolved_symbol = _normalize_api_symbol(symbol)
+        settings = get_settings()
+
+        first_bundle: dict[str, Any] | None = None
+        for m_name in _MODEL_ORDER:
+            try:
+                first_bundle = self._get_bundle(resolved_symbol, timeframe, m_name)
+                break
+            except SymbolNotFoundError:
+                continue
+
+        if first_bundle is None:
+            raise SymbolNotFoundError(f"No trained artifacts found for {resolved_symbol} ({timeframe}).")
+
+        valid_df = self._load_valid_features(resolved_symbol, timeframe, first_bundle)
+        n_bars = len(valid_df)
+        if n_bars < 30:
+            raise InsufficientHistoryError(f"Need >= 30 valid bars for validation on {resolved_symbol}.")
+
+        adf_res = run_adf_test(valid_df["log_return"])
+        ema_20_latest = float(valid_df["close"].ewm(span=20, adjust=False).mean().iloc[-1])
+        rsi_14_latest = float(valid_df["rsi_14"].iloc[-1])
+        rsi_regime = "Overbought" if rsi_14_latest >= 70.0 else ("Oversold" if rsi_14_latest <= 30.0 else "Neutral")
+
+        start_pos = max(0, (n_bars - 1) - limit)
+        eval_slice = slice(start_pos, n_bars - 1)
+        realized_ret = valid_df["log_return"].to_numpy(dtype=np.float64)[1:][start_pos:]
+        realized_vol = np.maximum(np.abs(realized_ret), 1e-6)
+        close_t = valid_df["close"].to_numpy(dtype=np.float64)[:-1][start_pos:]
+        close_next = valid_df["close"].to_numpy(dtype=np.float64)[1:][start_pos:]
+
+        asset_class = str(first_bundle.get("asset_class", "crypto"))
+        ann_factor = float(first_bundle.get("annualization_factor", 365.0))
+        fee_rate = settings.trading_fees.get(asset_class, 0.001)
+
+        items: list[ModelValidationItem] = []
+        for m_name in _MODEL_ORDER:
+            try:
+                bundle = self._get_bundle(resolved_symbol, timeframe, m_name)
+            except SymbolNotFoundError:
+                continue
+
+            model = bundle["model"]
+            feature_cols: list[str] = bundle["feature_cols"]
+            if m_name in {"rolling", "ewma", "garch"}:
+                returns_hist = valid_df["log_return"].to_numpy(dtype=np.float64)
+                pred = model.predict(returns_hist, np.arange(n_bars, dtype=np.int64))
+            else:
+                X_scaled = bundle["scaler"].transform(valid_df[feature_cols].to_numpy(dtype=np.float64))
+                pred = model.predict(X_scaled)
+
+            mu_p = pred.mu[eval_slice]
+            sig_p = pred.sigma[eval_slice]
+            var95 = compute_parametric_var(mu_p, sig_p, alpha=0.95)
+            kupiec = kupiec_pof_test(realized_ret, var95, alpha=0.95)
+
+            low_95 = close_t * np.exp(mu_p - 1.96 * sig_p)
+            high_95 = close_t * np.exp(mu_p + 1.96 * sig_p)
+            hit_rate = float(np.mean((close_next >= low_95) & (close_next <= high_95)) * 100.0)
+
+            bt = run_volatility_target_backtest(
+                realized_log_returns=realized_ret,
+                predicted_sigma=sig_p,
+                config=BacktestConfig(
+                    target_annual_vol=0.15,
+                    max_leverage=1.5,
+                    fee_rate=fee_rate,
+                    annualization_factor=ann_factor,
+                ),
+            )
+
+            items.append(
+                ModelValidationItem(
+                    model=m_name,
+                    n_obs=kupiec.n_obs,
+                    rmse_vol=round(rmse(realized_vol, sig_p), 5),
+                    mae_vol=round(mae(realized_vol, sig_p), 5),
+                    qlike_vol=round(qlike(realized_vol, sig_p), 4),
+                    band_95_hit_rate_pct=round(hit_rate, 1),
+                    var_95_breach_pct=round(kupiec.empirical_rate * 100.0, 2),
+                    var_95_breaches=kupiec.n_breaches,
+                    kupiec_lr=round(kupiec.lr_pof, 3),
+                    kupiec_p_value=round(kupiec.p_value, 4),
+                    kupiec_passed=kupiec.passed,
+                    reliability_grade="PASS" if kupiec.passed else "WARN",
+                    strategy_mdd_pct=round(bt.strategy_mdd * 100.0, 2),
+                    benchmark_mdd_pct=round(bt.benchmark_mdd * 100.0, 2),
+                )
+            )
+
+        return ValidationReportResponse(
+            symbol=resolved_symbol,
+            timeframe=timeframe,
+            adf_p_value=float(adf_res.p_value),
+            is_stationary=adf_res.is_stationary,
+            latest_ema_20=round(ema_20_latest, 2),
+            latest_rsi_14=round(rsi_14_latest, 2),
+            rsi_regime=rsi_regime,
+            models=items,
         )
