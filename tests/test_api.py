@@ -9,6 +9,7 @@ import pandas as pd
 from fastapi.testclient import TestClient
 
 from src.api.main import app
+from src.api.services.live_feed import LiveMarketFeed
 from src.api.services.risk_service import RiskService
 from src.evaluation.predict_report import generate_latest_multi_model_forecast
 from src.evaluation.run_walk_forward import run_walk_forward
@@ -114,3 +115,15 @@ def test_api_forecast_risk_dashboard_and_error_responses(tmp_path: Path) -> None
 
         insufficient = client.get("/api/v1/risk/SHORT?timeframe=1d&model=lightgbm")
         assert insufficient.status_code == 422
+
+        class MockExchange:
+            def fetch_ohlcv(self, symbol: str, timeframe: str, limit: int = 5) -> list[list[float]]:
+                now_ms = int(pd.Timestamp.now(tz="UTC").floor("15min").timestamp() * 1000)
+                return [[now_ms, last_close, last_close * 1.01, crash_price, crash_price, 100.0]]
+
+        app.state.live_feed = LiveMarketFeed(exchange=MockExchange(), raw_dir=raw_dir)
+        live_res = client.get("/api/v1/live/BTC-USDT?timeframe=1d&model=lightgbm&capital_usd=10000")
+        assert live_res.status_code == 200
+        live_body = live_res.json()
+        assert live_body["feed_status"] == "live"
+        assert live_body["live_var_95_breach"] is True

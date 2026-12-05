@@ -99,3 +99,31 @@ class AllModelsForecastResponse(BaseModel):
     timeframe: str
     capital_usd: float
     models: list[ModelComparisonItem]
+
+
+class LiveTickResponse(BaseModel):
+    """Real-time live bar snapshot with next-horizon forecast and breach status."""
+
+    symbol: str
+    timeframe: str
+    model: str
+    feed_status: str
+    server_time_utc: datetime
+    bar_open_time: datetime
+    next_bar_close_time: datetime
+    seconds_to_bar_close: int
+    last_closed_price: float
+    live_price: float
+    live_bar_return_pct: float
+    pred_vol_pct: float
+    annualized_volatility_pct: float
+    expected_low_95: float
+    expected_high_95: float
+    var_95_pct: float
+    var_95_usd: float
+    var_99_pct: float
+    var_99_usd: float
+    target_weight_pct: float
+    recommended_position_usd: float
+    live_var_95_breach: bool
+    live_var_99_breach: bool

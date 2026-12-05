@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ChronoRisk — Volatility &amp; VaR Risk Desk</title>
+  <title>ChronoRisk — Live 15m Volatility &amp; VaR Risk Desk</title>
   <style>
     :root {
       color-scheme: dark;
@@ -76,7 +76,6 @@
       font-size: 16px;
       line-height: 1;
       font-weight: 500;
-      letter-spacing: 0;
       color: var(--text-primary);
     }
 
@@ -164,6 +163,27 @@
       transition: border-color 140ms var(--ease), background-color 140ms var(--ease);
     }
 
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 36px;
+      padding: 0 12px;
+      border-radius: 8px;
+      background: var(--bg-card);
+      border: 1px solid var(--hairline);
+      font-size: 13px;
+      color: var(--text-secondary);
+      cursor: pointer;
+    }
+
+    .toggle-row input[type="checkbox"] {
+      accent-color: var(--accent);
+      width: 16px;
+      height: 16px;
+      cursor: pointer;
+    }
+
     .field select:focus,
     .field input:focus,
     .primary-btn:focus-visible,
@@ -220,6 +240,8 @@
       flex-shrink: 0;
     }
 
+    .live-dot.cached { background: var(--text-muted); }
+
     .mono-meta {
       font-family: var(--font-mono);
       font-size: 12px;
@@ -257,6 +279,24 @@
       font-size: 13px;
       line-height: 20px;
       color: var(--text-secondary);
+    }
+
+    .topbar-right {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .countdown-pill {
+      padding: 8px 12px;
+      border-radius: 8px;
+      background: var(--bg-card);
+      border: 1px solid var(--hairline);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
     }
 
     .breach-readout {
@@ -468,12 +508,16 @@
       </div>
 
       <div class="nav-group">
-        <div class="section-label">Assets</div>
-        <button type="button" class="asset-btn active" data-symbol="BTC-USDT">
+        <div class="section-label">Feeds</div>
+        <button type="button" class="asset-btn active" data-symbol="BTC-USDT" data-tf="15m">
+          <span>BTC/USDT</span>
+          <span class="asset-meta">15m live</span>
+        </button>
+        <button type="button" class="asset-btn" data-symbol="BTC-USDT" data-tf="1d">
           <span>BTC/USDT</span>
           <span class="asset-meta">1d · 365</span>
         </button>
-        <button type="button" class="asset-btn" data-symbol="SPY">
+        <button type="button" class="asset-btn" data-symbol="SPY" data-tf="1d">
           <span>SPY</span>
           <span class="asset-meta">1d · 252</span>
         </button>
@@ -488,46 +532,49 @@
             <option value="ewma">EWMA (0.94)</option>
             <option value="lightgbm">LightGBM</option>
             <option value="lstm">PyTorch LSTM</option>
-            <option value="rolling">Rolling 21d</option>
+            <option value="rolling">Rolling 21</option>
           </select>
         </div>
         <div class="field">
           <label for="capital">Portfolio capital (USD)</label>
           <input id="capital" type="number" value="10000" min="100" step="500" />
         </div>
-        <div class="field">
-          <label for="intraday">Intraday price check</label>
-          <input id="intraday" type="number" placeholder="Optional spot price" step="any" />
-        </div>
+        <label class="toggle-row">
+          <span>Auto-stream (5s)</span>
+          <input id="auto-stream" type="checkbox" checked />
+        </label>
         <button id="refresh" type="button" class="primary-btn">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 12a9 9 0 1 1-2.64-6.36" />
             <path d="M21 3v6h-6" />
           </svg>
-          Update forecast
+          Refresh now
         </button>
       </div>
 
       <div class="desk-status">
         <div class="status-line">
-          <span class="live-dot" aria-hidden="true"></span>
-          <span>Purged walk-forward ready</span>
+          <span class="live-dot" id="feed-dot" aria-hidden="true"></span>
+          <span id="feed-label">Connecting live stream</span>
         </div>
-        <div class="mono-meta" id="as-of">Loading market state</div>
+        <div class="mono-meta" id="as-of">Waiting for first tick</div>
       </div>
     </aside>
 
     <main class="main">
       <div class="topbar">
         <div>
-          <h1 class="page-title" id="page-title">BTC/USDT risk desk</h1>
-          <div class="page-sub" id="page-sub">Next-session volatility, parametric VaR, and position sizing</div>
+          <h1 class="page-title" id="page-title">BTC/USDT · 15m risk desk</h1>
+          <div class="page-sub" id="page-sub">Continuous Binance feed with 15-minute ahead volatility &amp; VaR</div>
         </div>
-        <div class="breach-readout" id="breach-badge">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10" />
-          </svg>
-          <span>Enter intraday price to test VaR breach</span>
+        <div class="topbar-right">
+          <div class="countdown-pill" id="countdown-pill">Next bar: --:--</div>
+          <div class="breach-readout" id="breach-badge">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10" />
+            </svg>
+            <span>Monitoring live bar</span>
+          </div>
         </div>
       </div>
 
@@ -535,19 +582,19 @@
 
       <section class="stats-row" aria-label="Key risk metrics">
         <div class="stat-card">
-          <div class="stat-label">Last close</div>
+          <div class="stat-label" id="lbl-price">Live spot price</div>
           <div class="stat-value" id="kpi-close">—</div>
-          <div class="stat-delta" id="kpi-date">Session close</div>
+          <div class="stat-delta" id="kpi-date">Bar return: —</div>
         </div>
         <div class="stat-card">
-          <div class="stat-label">Forecast daily volatility</div>
+          <div class="stat-label" id="lbl-vol">Next 15m volatility</div>
           <div class="stat-value accent" id="kpi-vol">—</div>
           <div class="stat-delta" id="kpi-ann">Annualized: —</div>
         </div>
         <div class="stat-card">
           <div class="stat-label">95% expected price band</div>
           <div class="stat-value" id="kpi-range" style="font-size: 20px;">—</div>
-          <div class="stat-delta">Parametric 1-bar horizon</div>
+          <div class="stat-delta" id="kpi-horizon">Next 15m bar envelope</div>
         </div>
         <div class="stat-card">
           <div class="stat-label">VaR 95% / 99%</div>
@@ -558,7 +605,7 @@
 
       <section class="panel">
         <div class="panel-head">
-          <h2 class="panel-title">120-bar predicted volatility vs. realized return magnitude</h2>
+          <h2 class="panel-title" id="chart-title">120-bar predicted volatility vs. realized return magnitude</h2>
           <div class="chart-legend">
             <span class="legend-item"><span class="swatch" style="background: var(--accent);"></span>Predicted vol</span>
             <span class="legend-item"><span class="swatch" style="background: var(--text-secondary);"></span>Realized |return|</span>
@@ -581,7 +628,7 @@
             <thead>
               <tr>
                 <th>Model</th>
-                <th>Daily vol</th>
+                <th>Bar vol</th>
                 <th>Annual vol</th>
                 <th>95% price band</th>
                 <th>VaR 95%</th>
@@ -599,66 +646,100 @@
 
   <script>
     let activeSymbol = "BTC-USDT";
+    let activeTimeframe = "15m";
     let currentSeries = [];
+    let eventSource = null;
+    let lastBarOpenIso = null;
+    let countdownSeconds = 0;
 
     const fmtUSD = (v) => "$" + Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-    function setActiveSymbol(sym) {
-      activeSymbol = sym;
-      document.querySelectorAll(".asset-btn").forEach((btn) => {
-        btn.classList.toggle("active", btn.dataset.symbol === sym);
-      });
-      loadDashboard();
+    function fmtCountdown(sec) {
+      if (sec <= 0) return "00:00";
+      const h = Math.floor(sec / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      const s = sec % 60;
+      const mm = String(m).padStart(2, "0");
+      const ss = String(s).padStart(2, "0");
+      return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
     }
 
-    async function loadDashboard() {
+    setInterval(() => {
+      if (countdownSeconds > 0) {
+        countdownSeconds -= 1;
+        document.getElementById("countdown-pill").textContent = `Next bar: ${fmtCountdown(countdownSeconds)}`;
+      }
+    }, 1000);
+
+    function applyLiveTick(tick) {
+      const capital = Number(document.getElementById("capital").value) || 10000;
+      const barTime = tick.bar_open_time.slice(0, 19).replace("T", " ");
+      countdownSeconds = tick.seconds_to_bar_close;
+
+      document.getElementById("page-title").textContent = `${tick.symbol} · ${tick.timeframe} risk desk`;
+      document.getElementById("page-sub").textContent = `Model ${tick.model.toUpperCase()} · ${tick.timeframe} ahead forecast`;
+      document.getElementById("lbl-vol").textContent = `Next ${tick.timeframe} volatility`;
+      document.getElementById("kpi-horizon").textContent = `Next ${tick.timeframe} bar envelope`;
+      document.getElementById("countdown-pill").textContent = `Next bar: ${fmtCountdown(countdownSeconds)}`;
+
+      const dot = document.getElementById("feed-dot");
+      const feedLabel = document.getElementById("feed-label");
+      if (tick.feed_status === "live") {
+        dot.classList.remove("cached");
+        feedLabel.textContent = "Live exchange stream";
+      } else {
+        dot.classList.add("cached");
+        feedLabel.textContent = "Cached parquet fallback";
+      }
+      document.getElementById("as-of").textContent = `UTC ${barTime}`;
+
+      document.getElementById("kpi-close").textContent = fmtUSD(tick.live_price);
+      const sign = tick.live_bar_return_pct >= 0 ? "+" : "";
+      document.getElementById("kpi-date").textContent = `Closed ${fmtUSD(tick.last_closed_price)} (${sign}${tick.live_bar_return_pct.toFixed(2)}%)`;
+      document.getElementById("kpi-vol").textContent = `${tick.pred_vol_pct.toFixed(2)}%`;
+      document.getElementById("kpi-ann").textContent = `${tick.annualized_volatility_pct.toFixed(1)}% annualized`;
+      document.getElementById("kpi-range").textContent = `${fmtUSD(tick.expected_low_95)} – ${fmtUSD(tick.expected_high_95)}`;
+      document.getElementById("kpi-var").textContent = `${fmtUSD(tick.var_95_usd)} / ${fmtUSD(tick.var_99_usd)}`;
+      document.getElementById("kpi-pos").textContent = `Target ${tick.target_weight_pct.toFixed(1)}% (${fmtUSD(tick.recommended_position_usd)})`;
+
+      const breachEl = document.getElementById("breach-badge");
+      breachEl.className = "breach-readout";
+      const breachText = breachEl.querySelector("span");
+      if (tick.live_var_95_breach) {
+        breachEl.classList.add("danger");
+        breachText.textContent = `VaR 95% breach (${tick.live_bar_return_pct.toFixed(2)}% vs -${tick.var_95_pct.toFixed(2)}%)`;
+      } else {
+        breachEl.classList.add("ok");
+        breachText.textContent = `Within 95% VaR (${sign}${tick.live_bar_return_pct.toFixed(2)}%)`;
+      }
+
+      if (lastBarOpenIso && lastBarOpenIso !== tick.bar_open_time) {
+        loadStaticPanels();
+      }
+      lastBarOpenIso = tick.bar_open_time;
+    }
+
+    async function loadStaticPanels() {
       const model = document.getElementById("model").value;
       const capital = Number(document.getElementById("capital").value) || 10000;
-      const intradayRaw = document.getElementById("intraday").value.trim();
       const errBox = document.getElementById("error-box");
       errBox.hidden = true;
 
       try {
-        const riskUrl = `/api/v1/risk/${activeSymbol}?timeframe=1d&model=${model}` +
-          (intradayRaw ? `&current_price=${encodeURIComponent(intradayRaw)}` : "");
-        const [riskRes, cmpRes, serRes] = await Promise.all([
-          fetch(riskUrl),
-          fetch(`/api/v1/compare/${activeSymbol}?timeframe=1d&capital_usd=${capital}`),
-          fetch(`/api/v1/series/${activeSymbol}?timeframe=1d&model=${model}&limit=120`)
+        const [liveRes, cmpRes, serRes] = await Promise.all([
+          fetch(`/api/v1/live/${activeSymbol}?timeframe=${activeTimeframe}&model=${model}&capital_usd=${capital}`),
+          fetch(`/api/v1/compare/${activeSymbol}?timeframe=${activeTimeframe}&capital_usd=${capital}`),
+          fetch(`/api/v1/series/${activeSymbol}?timeframe=${activeTimeframe}&model=${model}&limit=120`)
         ]);
 
-        if (!riskRes.ok) throw new Error((await riskRes.json()).detail || "Failed to load forecast");
-        const risk = await riskRes.json();
+        if (!liveRes.ok) throw new Error((await liveRes.json()).detail || "Failed to load forecast");
+        const tick = await liveRes.json();
         const cmp = await cmpRes.json();
         const ser = await serRes.json();
         currentSeries = ser.points || [];
 
-        const asOfDate = risk.as_of_timestamp.slice(0, 10);
-        document.getElementById("page-title").textContent = `${risk.symbol} risk desk`;
-        document.getElementById("page-sub").textContent = `Model ${risk.model.toUpperCase()} · 1-day forecast horizon`;
-        document.getElementById("as-of").textContent = `As of ${asOfDate}`;
+        applyLiveTick(tick);
         document.getElementById("cap-meta").textContent = `Capital ${fmtUSD(capital)}`;
-
-        document.getElementById("kpi-close").textContent = fmtUSD(risk.last_close);
-        document.getElementById("kpi-date").textContent = `Close on ${asOfDate}`;
-        document.getElementById("kpi-vol").textContent = `${(risk.sigma_pred * 100).toFixed(2)}%`;
-        document.getElementById("kpi-ann").textContent = `${(risk.annualized_volatility * 100).toFixed(1)}% annualized`;
-        document.getElementById("kpi-range").textContent = `${fmtUSD(risk.expected_low_95)} – ${fmtUSD(risk.expected_high_95)}`;
-        document.getElementById("kpi-var").textContent = `${fmtUSD(capital * risk.var_95)} / ${fmtUSD(capital * risk.var_99)}`;
-        document.getElementById("kpi-pos").textContent = `Target ${(risk.target_weight * 100).toFixed(1)}% (${fmtUSD(capital * risk.target_weight)})`;
-
-        const breachEl = document.getElementById("breach-badge");
-        breachEl.className = "breach-readout";
-        const breachText = breachEl.querySelector("span");
-        if (risk.intraday_var_95_breach === null) {
-          breachText.textContent = "Enter intraday price to test VaR breach";
-        } else if (risk.intraday_var_95_breach) {
-          breachEl.classList.add("danger");
-          breachText.textContent = `VaR breach (${(risk.intraday_return * 100).toFixed(2)}% vs -${(risk.var_95 * 100).toFixed(2)}%)`;
-        } else {
-          breachEl.classList.add("ok");
-          breachText.textContent = `Within 95% VaR (${(risk.intraday_return * 100).toFixed(2)}%)`;
-        }
 
         const tbody = document.getElementById("compare-body");
         tbody.innerHTML = cmp.models.map((m) => `
@@ -681,6 +762,33 @@
       }
     }
 
+    function connectStream() {
+      if (eventSource) {
+        eventSource.close();
+        eventSource = null;
+      }
+      const autoStream = document.getElementById("auto-stream").checked;
+      if (!autoStream) {
+        document.getElementById("feed-dot").classList.add("cached");
+        document.getElementById("feed-label").textContent = "Stream paused";
+        return;
+      }
+
+      const model = document.getElementById("model").value;
+      const capital = Number(document.getElementById("capital").value) || 10000;
+      const url = `/api/v1/stream/${activeSymbol}?timeframe=${activeTimeframe}&model=${model}&capital_usd=${capital}&interval_sec=5`;
+      eventSource = new EventSource(url);
+      eventSource.onmessage = (evt) => {
+        try {
+          applyLiveTick(JSON.parse(evt.data));
+        } catch (_) {}
+      };
+      eventSource.onerror = () => {
+        document.getElementById("feed-dot").classList.add("cached");
+        document.getElementById("feed-label").textContent = "Reconnecting stream";
+      };
+    }
+
     function renderChart(points) {
       const svg = document.getElementById("chart");
       const tooltip = document.getElementById("tooltip");
@@ -694,7 +802,7 @@
       const W = 960, H = 320, pL = 48, pR = 16, pT = 16, pB = 28;
       const pw = W - pL - pR;
       const ph = H - pT - pB;
-      const maxVal = Math.max(...points.map((p) => Math.max(p.pred_vol_pct, p.realized_vol_pct)), 1.0) * 1.12;
+      const maxVal = Math.max(...points.map((p) => Math.max(p.pred_vol_pct, p.realized_vol_pct)), 0.5) * 1.12;
 
       const x = (i) => pL + (i / Math.max(points.length - 1, 1)) * pw;
       const y = (v) => pT + ph - (v / maxVal) * ph;
@@ -703,7 +811,7 @@
         const val = maxVal * frac;
         const yy = y(val).toFixed(1);
         return `<line x1="${pL}" y1="${yy}" x2="${W - pR}" y2="${yy}" stroke="rgba(237,237,237,0.08)" stroke-dasharray="3,4" />
-                <text x="${pL - 8}" y="${Number(yy) + 4}" fill="#85858b" font-family="ui-monospace, monospace" font-size="12" text-anchor="end">${val.toFixed(1)}%</text>`;
+                <text x="${pL - 8}" y="${Number(yy) + 4}" fill="#85858b" font-family="ui-monospace, monospace" font-size="12" text-anchor="end">${val.toFixed(2)}%</text>`;
       }).join("");
 
       const realPath = points.map((p, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(p.realized_vol_pct).toFixed(1)}`).join(" ");
@@ -712,14 +820,16 @@
         ? `<circle cx="${x(i).toFixed(1)}" cy="${y(p.realized_vol_pct).toFixed(1)}" r="4" fill="#e5484d" />`
         : "").join("");
 
+      const fmtLabel = (ts) => activeTimeframe === "1d" ? ts.slice(0, 10) : ts.slice(5, 16).replace("T", " ");
+
       svg.innerHTML = `
         ${grid}
         <path d="${realPath}" fill="none" stroke="#a1a1a6" stroke-width="1.5" opacity="0.7" />
         <path d="${predPath}" fill="none" stroke="#3b82f6" stroke-width="2.2" />
         ${breaches}
         <line id="crosshair" x1="0" y1="${pT}" x2="0" y2="${pT + ph}" stroke="rgba(237,237,237,0.22)" stroke-dasharray="2,2" visibility="hidden" />
-        <text x="${pL}" y="${H - 6}" fill="#85858b" font-family="ui-monospace, monospace" font-size="12">${points[0].timestamp.slice(0, 10)}</text>
-        <text x="${W - pR}" y="${H - 6}" fill="#85858b" font-family="ui-monospace, monospace" font-size="12" text-anchor="end">${points[points.length - 1].timestamp.slice(0, 10)}</text>
+        <text x="${pL}" y="${H - 6}" fill="#85858b" font-family="ui-monospace, monospace" font-size="12">${fmtLabel(points[0].timestamp)}</text>
+        <text x="${W - pR}" y="${H - 6}" fill="#85858b" font-family="ui-monospace, monospace" font-size="12" text-anchor="end">${fmtLabel(points[points.length - 1].timestamp)}</text>
       `;
 
       svg.onmousemove = (evt) => {
@@ -734,7 +844,7 @@
           line.setAttribute("x2", cx);
           line.setAttribute("visibility", "visible");
         }
-        tooltip.innerHTML = `${pt.timestamp.slice(0, 10)} · Close ${fmtUSD(pt.close)}<br/>Pred vol ${pt.pred_vol_pct.toFixed(2)}% · Realized ${pt.realized_return_pct.toFixed(2)}%${pt.var_95_breach ? " · VaR breach" : ""}`;
+        tooltip.innerHTML = `${fmtLabel(pt.timestamp)} · Close ${fmtUSD(pt.close)}<br/>Pred vol ${pt.pred_vol_pct.toFixed(2)}% · Realized ${pt.realized_return_pct.toFixed(2)}%${pt.var_95_breach ? " · VaR breach" : ""}`;
         tooltip.classList.add("visible");
       };
 
@@ -745,12 +855,24 @@
       };
     }
 
+    function selectFeed(sym, tf) {
+      activeSymbol = sym;
+      activeTimeframe = tf;
+      lastBarOpenIso = null;
+      document.querySelectorAll(".asset-btn").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.symbol === sym && btn.dataset.tf === tf);
+      });
+      loadStaticPanels().then(connectStream);
+    }
+
     document.querySelectorAll(".asset-btn").forEach((btn) => {
-      btn.addEventListener("click", () => setActiveSymbol(btn.dataset.symbol));
+      btn.addEventListener("click", () => selectFeed(btn.dataset.symbol, btn.dataset.tf));
     });
-    document.getElementById("model").addEventListener("change", loadDashboard);
-    document.getElementById("refresh").addEventListener("click", loadDashboard);
-    loadDashboard();
+    document.getElementById("model").addEventListener("change", () => loadStaticPanels().then(connectStream));
+    document.getElementById("auto-stream").addEventListener("change", connectStream);
+    document.getElementById("refresh").addEventListener("click", () => loadStaticPanels().then(connectStream));
+
+    loadStaticPanels().then(connectStream);
   </script>
 </body>
 </html>
