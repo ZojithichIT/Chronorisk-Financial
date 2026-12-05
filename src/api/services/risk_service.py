@@ -301,6 +301,9 @@ class RiskService:
             points.append(
                 SeriesPoint(
                     timestamp=valid_df["timestamp"].iloc[idx + 1].to_pydatetime(),
+                    open=round(float(valid_df["open"].iloc[idx + 1]), 2),
+                    high=round(float(valid_df["high"].iloc[idx + 1]), 2),
+                    low=round(float(valid_df["low"].iloc[idx + 1]), 2),
                     close=round(float(valid_df["close"].iloc[idx + 1]), 2),
                     realized_return_pct=round(next_ret * 100.0, 3),
                     realized_vol_pct=round(abs(next_ret) * 100.0, 3),

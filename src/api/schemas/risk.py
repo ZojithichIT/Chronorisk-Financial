@@ -52,9 +52,12 @@ class RiskReportResponse(BaseModel):
 
 
 class SeriesPoint(BaseModel):
-    """Single historical bar with causal model forecast and breach flag."""
+    """Single historical bar with OHLC prices, causal model forecast, and breach flag."""
 
     timestamp: datetime
+    open: float
+    high: float
+    low: float
     close: float
     realized_return_pct: float
     realized_vol_pct: float
