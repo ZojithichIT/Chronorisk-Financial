@@ -46,7 +46,7 @@ class SequenceDataset(Dataset[tuple[torch.Tensor, torch.Tensor, torch.Tensor]]):
 
 
 class LSTMVolatilityNet(nn.Module):
-    """Compact LSTM network with Softplus volatility head and linear return head."""
+    """Compact LSTM network with Softplus volatility head and bounded return head."""
 
     def __init__(
         self,
@@ -72,28 +72,28 @@ class LSTMVolatilityNet(nn.Module):
         )
 
     def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
-        """Forward pass returning ``(mu, sigma)`` tensors of shape ``(B,)``."""
+        """Forward pass returning ``(mu_norm, sigma)`` tensors of shape ``(B,)``."""
         out, _ = self.lstm(x)
         last_hidden = self.norm(out[:, -1, :])
-        mu = self.mu_head(last_hidden).squeeze(-1)
+        # Bound normalized return prediction within [-0.5, +0.5] train stds
+        mu_norm = 0.5 * torch.tanh(self.mu_head(last_hidden).squeeze(-1))
         sigma = self.sigma_head(last_hidden).squeeze(-1) + _MIN_SIGMA
-        return mu, sigma
+        return mu_norm, sigma
 
 
 def _qlike_directional_loss(
-    mu_pred: torch.Tensor,
+    mu_norm_pred: torch.Tensor,
     sigma_pred: torch.Tensor,
-    ret_true: torch.Tensor,
+    ret_norm_true: torch.Tensor,
     vol_true: torch.Tensor,
 ) -> torch.Tensor:
     vol_t = torch.clamp(vol_true, min=_MIN_SIGMA)
     sig_p = torch.clamp(sigma_pred, min=_MIN_SIGMA)
     ratio = (vol_t**2) / (sig_p**2)
     qlike_term = torch.mean(ratio - torch.log(ratio) - 1.0)
-    mse_term = torch.mean((mu_pred - ret_true) ** 2)
-    # Penalize opposing sign predictions gently to avoid zero-collapse
-    dir_penalty = torch.mean(torch.relu(-mu_pred * ret_true))
-    return qlike_term + 0.5 * mse_term + 0.25 * dir_penalty
+    mse_term = torch.mean((mu_norm_pred - ret_norm_true) ** 2)
+    dir_penalty = torch.mean(torch.relu(-mu_norm_pred * ret_norm_true))
+    return qlike_term + 0.15 * mse_term + 0.10 * dir_penalty
 
 
 class LSTMVolatilityModel(VolatilityModel):
@@ -122,6 +122,8 @@ class LSTMVolatilityModel(VolatilityModel):
         self.name = "lstm"
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         self.network: LSTMVolatilityNet | None = None
+        self._train_sigma: float = 0.01
+        self._vol_scale: float = 1.0
 
     def fit(
         self,
@@ -134,6 +136,13 @@ class LSTMVolatilityModel(VolatilityModel):
     ) -> LSTMVolatilityModel:
         """Train a fresh LSTM per walk-forward fold using early stopping on validation loss."""
         seed_everything(self.seed)
+        y_ret_tr = np.asarray(y_ret_train, dtype=np.float64)
+        y_ret_va = np.asarray(y_ret_val, dtype=np.float64)
+        self._train_sigma = max(float(np.std(y_ret_tr, ddof=1)), _MIN_SIGMA)
+
+        ret_norm_tr = y_ret_tr / self._train_sigma
+        ret_norm_va = y_ret_va / self._train_sigma
+
         input_dim = X_train.shape[1]
         self.network = LSTMVolatilityNet(
             input_dim=input_dim,
@@ -141,8 +150,8 @@ class LSTMVolatilityModel(VolatilityModel):
             num_layers=self.num_layers,
         ).to(self.device)
 
-        train_ds = SequenceDataset(X_train, y_ret_train, y_vol_train, seq_len=self.seq_len)
-        val_ds = SequenceDataset(X_val, y_ret_val, y_vol_val, seq_len=self.seq_len)
+        train_ds = SequenceDataset(X_train, ret_norm_tr, y_vol_train, seq_len=self.seq_len)
+        val_ds = SequenceDataset(X_val, ret_norm_va, y_vol_val, seq_len=self.seq_len)
         train_loader = DataLoader(train_ds, batch_size=self.batch_size, shuffle=False)
         val_loader = DataLoader(val_ds, batch_size=self.batch_size, shuffle=False)
 
@@ -182,10 +191,18 @@ class LSTMVolatilityModel(VolatilityModel):
 
         self.network.load_state_dict(best_state)
         self.network.eval()
+
+        # Calibrate predicted volatility scale strictly on validation fold
+        self._vol_scale = 1.0
+        val_pred = self.predict(X_val)
+        ratio_sq = (y_ret_va**2) / (np.maximum(val_pred.sigma, _MIN_SIGMA) ** 2)
+        raw_scale = float(np.sqrt(np.mean(ratio_sq)))
+        if np.isfinite(raw_scale):
+            self._vol_scale = float(np.clip(raw_scale, 0.4, 5.0))
         return self
 
     def predict(self, X_test: np.ndarray) -> ModelPrediction:
-        """Predict mean return and positive volatility on scaled test feature matrix ``X_test``.
+        """Predict bounded mean return and calibrated volatility on scaled ``X_test``.
 
         Input shape: ``X_test (N_test, F)``.
         Output shape: ``ModelPrediction(mu=(N_test,), sigma=(N_test,))``.
@@ -202,9 +219,9 @@ class LSTMVolatilityModel(VolatilityModel):
         self.network.eval()
         with torch.no_grad():
             for x_b, _, _ in loader:
-                mu_p, sig_p = self.network(x_b.to(self.device))
-                mus.append(mu_p.cpu().numpy())
-                sigmas.append(sig_p.cpu().numpy())
+                mu_norm_p, sig_p = self.network(x_b.to(self.device))
+                mus.append(mu_norm_p.cpu().numpy() * self._train_sigma)
+                sigmas.append(sig_p.cpu().numpy() * self._vol_scale)
 
         return ModelPrediction(
             mu=np.concatenate(mus).astype(np.float64),

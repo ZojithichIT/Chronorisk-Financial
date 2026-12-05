@@ -1,4 +1,4 @@
-"""LightGBM volatility and return forecasting model."""
+"""LightGBM volatility and return forecasting model with validation variance calibration."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ _MIN_SIGMA = 1e-6
 
 
 class LightGBMVolatilityModel(VolatilityModel):
-    """Gradient boosted trees predicting log-volatility and expected log-return."""
+    """Gradient boosted trees predicting calibrated volatility and bounded log-return."""
 
     def __init__(
         self,
@@ -30,6 +30,8 @@ class LightGBMVolatilityModel(VolatilityModel):
         self.name = "lightgbm"
         self.vol_model: lgb.LGBMRegressor | None = None
         self.ret_model: lgb.LGBMRegressor | None = None
+        self._vol_scale: float = 1.0
+        self._train_sigma: float = 0.01
 
     def _build_regressor(self) -> lgb.LGBMRegressor:
         return lgb.LGBMRegressor(
@@ -53,7 +55,11 @@ class LightGBMVolatilityModel(VolatilityModel):
         y_ret_val: np.ndarray,
         y_vol_val: np.ndarray,
     ) -> LightGBMVolatilityModel:
-        """Fit LightGBM regressors with early stopping strictly on the validation fold."""
+        """Fit LightGBM regressors with early stopping and variance calibration strictly on validation."""
+        y_ret_tr = np.asarray(y_ret_train, dtype=np.float64)
+        y_ret_va = np.asarray(y_ret_val, dtype=np.float64)
+        self._train_sigma = max(float(np.std(y_ret_tr, ddof=1)), _MIN_SIGMA)
+
         log_vol_train = np.log(np.maximum(np.asarray(y_vol_train, dtype=np.float64), _MIN_SIGMA))
         log_vol_val = np.log(np.maximum(np.asarray(y_vol_val, dtype=np.float64), _MIN_SIGMA))
 
@@ -65,17 +71,25 @@ class LightGBMVolatilityModel(VolatilityModel):
             callbacks=[lgb.early_stopping(stopping_rounds=30, verbose=False)],
         )
 
+        # Calibrate Jensen's inequality bias (E[log|r|] < log(sigma)) strictly on validation fold
+        raw_sigma_val = np.maximum(np.exp(self.vol_model.predict(X_val)), _MIN_SIGMA)
+        ratio_sq = (y_ret_va**2) / (raw_sigma_val**2)
+        raw_scale = float(np.sqrt(np.mean(ratio_sq)))
+        if not np.isfinite(raw_scale):
+            raw_scale = float(np.std(y_ret_va, ddof=1) / max(float(np.mean(raw_sigma_val)), _MIN_SIGMA))
+        self._vol_scale = float(np.clip(raw_scale, 0.5, 6.0))
+
         self.ret_model = self._build_regressor()
         self.ret_model.fit(
             X_train,
-            np.asarray(y_ret_train, dtype=np.float64),
-            eval_set=[(X_val, np.asarray(y_ret_val, dtype=np.float64))],
+            y_ret_tr,
+            eval_set=[(X_val, y_ret_va)],
             callbacks=[lgb.early_stopping(stopping_rounds=30, verbose=False)],
         )
         return self
 
     def predict(self, X_test: np.ndarray) -> ModelPrediction:
-        """Predict mean return and positive volatility on scaled feature matrix ``X_test``.
+        """Predict bounded mean return and calibrated volatility on scaled ``X_test``.
 
         Input shape: ``X_test (N_test, F)``.
         Output shape: ``ModelPrediction(mu=(N_test,), sigma=(N_test,))``.
@@ -85,6 +99,7 @@ class LightGBMVolatilityModel(VolatilityModel):
 
         X = np.asarray(X_test, dtype=np.float64)
         log_sigma = self.vol_model.predict(X)
-        sigma = np.maximum(np.exp(log_sigma), _MIN_SIGMA)
-        mu = self.ret_model.predict(X)
-        return ModelPrediction(mu=np.asarray(mu, dtype=np.float64), sigma=np.asarray(sigma, dtype=np.float64))
+        sigma = np.maximum(np.exp(log_sigma) * self._vol_scale, _MIN_SIGMA)
+        raw_mu = np.asarray(self.ret_model.predict(X), dtype=np.float64)
+        mu = np.clip(raw_mu, -0.5 * self._train_sigma, 0.5 * self._train_sigma)
+        return ModelPrediction(mu=mu, sigma=np.asarray(sigma, dtype=np.float64))
