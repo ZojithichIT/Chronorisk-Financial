@@ -1,4 +1,4 @@
-"""API integration tests for FastAPI risk endpoints and error handling."""
+"""API integration tests for FastAPI risk endpoints, dashboard, and error handling."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from src.api.main import app
 from src.api.services.risk_service import RiskService
+from src.evaluation.predict_report import generate_latest_multi_model_forecast
 from src.evaluation.run_walk_forward import run_walk_forward
 from src.ingestion.storage import save_to_parquet
 
@@ -34,7 +35,7 @@ def _make_ohlcv(symbol: str, n_bars: int = 220, seed: int = 42) -> pd.DataFrame:
     )
 
 
-def test_api_forecast_risk_and_error_responses(tmp_path: Path) -> None:
+def test_api_forecast_risk_dashboard_and_error_responses(tmp_path: Path) -> None:
     raw_dir = tmp_path / "raw"
     artifacts_dir = tmp_path / "artifacts"
     report_path = tmp_path / "benchmark.md"
@@ -56,15 +57,28 @@ def test_api_forecast_risk_and_error_responses(tmp_path: Path) -> None:
     # Also save a short symbol (< 80 bars) to trigger 422 InsufficientHistoryError
     short_df = _make_ohlcv("SHORT", n_bars=30, seed=7)
     save_to_parquet(short_df, symbol="SHORT", timeframe="1d", raw_dir=raw_dir)
-    # Reuse artifact under SHORT_1d_lightgbm.joblib so symbol exists in registry
     (artifacts_dir / "SHORT_1d_lightgbm.joblib").write_bytes(
         (artifacts_dir / "BTC_USDT_1d_lightgbm.joblib").read_bytes()
     )
+
+    latest_tbl = generate_latest_multi_model_forecast(
+        symbol="BTC/USDT",
+        timeframe="1d",
+        capital=10_000.0,
+        artifacts_dir=artifacts_dir,
+        raw_dir=raw_dir,
+    )
+    assert len(latest_tbl) == 1
+    assert latest_tbl.loc[0, "var_95_usd"] > 0.0
 
     with TestClient(app) as client:
         service = RiskService(artifacts_dir=artifacts_dir, raw_dir=raw_dir)
         service.load_artifacts()
         app.state.risk_service = service
+
+        dash_res = client.get("/")
+        assert dash_res.status_code == 200
+        assert "ChronoRisk" in dash_res.text
 
         health_res = client.get("/health")
         assert health_res.status_code == 200
@@ -72,10 +86,20 @@ def test_api_forecast_risk_and_error_responses(tmp_path: Path) -> None:
 
         fc_res = client.get("/api/v1/forecast/BTC-USDT?timeframe=1d&model=lightgbm")
         assert fc_res.status_code == 200
-        assert fc_res.json()["sigma_pred"] > 0.0
+        fc_body = fc_res.json()
+        assert fc_body["sigma_pred"] > 0.0
+        assert fc_body["expected_high_95"] > fc_body["expected_low_95"]
+
+        cmp_res = client.get("/api/v1/compare/BTC-USDT?timeframe=1d&capital_usd=10000")
+        assert cmp_res.status_code == 200
+        assert len(cmp_res.json()["models"]) == 1
+
+        ser_res = client.get("/api/v1/series/BTC-USDT?timeframe=1d&model=lightgbm&limit=30")
+        assert ser_res.status_code == 200
+        assert len(ser_res.json()["points"]) == 30
 
         last_close = float(btc_df["close"].iloc[-1])
-        crash_price = last_close * 0.80  # -20% intraday shock -> triggers VaR breach
+        crash_price = last_close * 0.80
         risk_res = client.get(
             f"/api/v1/risk/BTC-USDT?timeframe=1d&model=lightgbm&current_price={crash_price:.4f}"
         )

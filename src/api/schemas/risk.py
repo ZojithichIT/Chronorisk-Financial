@@ -21,9 +21,12 @@ class ForecastResponse(BaseModel):
     timeframe: str
     model: str
     as_of_timestamp: datetime
+    last_close: float
     mu_pred: float
     sigma_pred: float
     annualized_volatility: float
+    expected_low_95: float
+    expected_high_95: float
 
 
 class RiskReportResponse(BaseModel):
@@ -33,8 +36,11 @@ class RiskReportResponse(BaseModel):
     timeframe: str
     model: str
     as_of_timestamp: datetime
+    last_close: float
     sigma_pred: float
     annualized_volatility: float
+    expected_low_95: float
+    expected_high_95: float
     var_95: float
     var_99: float
     cvar_95: float
@@ -43,3 +49,53 @@ class RiskReportResponse(BaseModel):
     intraday_return: float | None = None
     intraday_var_95_breach: bool | None = None
     intraday_var_99_breach: bool | None = None
+
+
+class SeriesPoint(BaseModel):
+    """Single historical bar with causal model forecast and breach flag."""
+
+    timestamp: datetime
+    close: float
+    realized_return_pct: float
+    realized_vol_pct: float
+    pred_vol_pct: float
+    var_95_pct: float
+    expected_low_95: float
+    expected_high_95: float
+    var_95_breach: bool
+
+
+class PredictionSeriesResponse(BaseModel):
+    """Recent causal prediction series for charting."""
+
+    symbol: str
+    timeframe: str
+    model: str
+    points: list[SeriesPoint]
+
+
+class ModelComparisonItem(BaseModel):
+    """Single model row in the multi-model comparison response."""
+
+    model: str
+    as_of_timestamp: datetime
+    last_close: float
+    pred_vol_daily_pct: float
+    pred_vol_annual_pct: float
+    expected_low_95: float
+    expected_high_95: float
+    var_95_pct: float
+    var_95_usd: float
+    var_99_pct: float
+    var_99_usd: float
+    target_weight_pct: float
+    recommended_position_usd: float
+
+
+class AllModelsForecastResponse(BaseModel):
+    """Side-by-side next-horizon forecast across all loaded models for a symbol."""
+
+    symbol: str
+    timeframe: str
+    capital_usd: float
+    models: list[ModelComparisonItem]

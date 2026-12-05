@@ -8,6 +8,7 @@ htmlcov/
 .env
 data/raw/*.parquet
 data/processed/*.parquet
+data/processed/*.csv
 artifacts/
 *.db
 *.sqlite

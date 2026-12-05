@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ChronoRisk — Quantitative Volatility & VaR Dashboard</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b101b;
+      --card: #131b2e;
+      --border: #23304c;
+      --text: #e6edf7;
+      --muted: #8fa3c7;
+      --primary: #3b82f6;
+      --accent: #22d3ee;
+      --ok: #10b981;
+      --danger: #ef4444;
+      --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    .container { max-width: 1120px; margin: 0 auto; }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 20px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    h1 { margin: 0; font-size: 22px; font-weight: 700; }
+    .subtitle { color: var(--muted); font-size: 13px; margin-top: 2px; }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    label { font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
+    select, input {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 13px;
+    }
+    button {
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      align-self: flex-end;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+    .kpi-label { font-size: 12px; color: var(--muted); }
+    .kpi-val { font-size: 20px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .badge-ok { background: rgba(16, 185, 129, 0.15); color: var(--ok); }
+    .badge-danger { background: rgba(239, 68, 68, 0.18); color: var(--danger); }
+    .chart-box { margin-bottom: 20px; }
+    .chart-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px; }
+    .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); }
+    .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 4px; }
+    svg { width: 100%; height: 240px; display: block; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+    th, td { text-align: right; padding: 9px 10px; border-bottom: 1px solid var(--border); }
+    th:first-child, td:first-child { text-align: left; font-weight: 600; }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; }
+    .err { color: var(--danger); font-size: 13px; margin-bottom: 12px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>ChronoRisk — Live Volatility &amp; VaR Dashboard</h1>
+        <div class="subtitle" id="as-of">Loading trained risk models...</div>
+      </div>
+      <div class="controls">
+        <label>Asset
+          <select id="symbol">
+            <option value="BTC-USDT">BTC/USDT (1d)</option>
+            <option value="SPY">SPY (1d)</option>
+          </select>
+        </label>
+        <label>Chart Model
+          <select id="model">
+            <option value="garch">GJR-GARCH(1,1)</option>
+            <option value="ewma">EWMA (0.94)</option>
+            <option value="lightgbm">LightGBM</option>
+            <option value="lstm">PyTorch LSTM</option>
+            <option value="rolling">Rolling 21d</option>
+          </select>
+        </label>
+        <label>Capital (USD)
+          <input id="capital" type="number" value="10000" min="100" step="500" style="width:110px" />
+        </label>
+        <label>Intraday Price (Optional)
+          <input id="intraday" type="number" placeholder="e.g. 88000" step="any" style="width:125px" />
+        </label>
+        <button id="refresh">Run Forecast</button>
+      </div>
+    </header>
+
+    <div id="error-box" class="err" hidden></div>
+
+    <div class="kpi-grid">
+      <div class="card">
+        <div class="kpi-label">Latest Close</div>
+        <div class="kpi-val" id="kpi-close">—</div>
+        <div class="kpi-sub" id="kpi-breach">Intraday check: inactive</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Next-Bar Forecast Volatility</div>
+        <div class="kpi-val" id="kpi-vol">—</div>
+        <div class="kpi-sub" id="kpi-ann">Annualized: —</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">95% Expected Price Range</div>
+        <div class="kpi-val" id="kpi-range">—</div>
+        <div class="kpi-sub">Parametric 1-day 95% band</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Value at Risk (95% / 99%)</div>
+        <div class="kpi-val" id="kpi-var">—</div>
+        <div class="kpi-sub" id="kpi-pos">Target position: —</div>
+      </div>
+    </div>
+
+    <div class="card chart-box">
+      <div class="chart-header">
+        <strong>Last 120 Bars: Predicted Volatility vs. Realized |Return| (%)</strong>
+        <div class="legend">
+          <span><span class="dot" style="background:var(--primary)"></span>Predicted Vol %</span>
+          <span><span class="dot" style="background:var(--accent)"></span>Realized |Return| %</span>
+          <span><span class="dot" style="background:var(--danger)"></span>VaR 95% Breach</span>
+        </div>
+      </div>
+      <svg id="chart" viewBox="0 0 900 240" preserveAspectRatio="none"></svg>
+    </div>
+
+    <div class="card" style="overflow-x:auto">
+      <strong style="display:block;margin-bottom:10px">Multi-Model Next-Bar Risk Comparison</strong>
+      <table>
+        <thead>
+          <tr>
+            <th>Model</th>
+            <th>Daily Vol</th>
+            <th>Annual Vol</th>
+            <th>95% Price Range</th>
+            <th>VaR 95% ($)</th>
+            <th>VaR 99% ($)</th>
+            <th>Target Weight</th>
+            <th>Position ($)</th>
+          </tr>
+        </thead>
+        <tbody id="compare-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const fmtUSD = (v) => "$" + Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    async function loadDashboard() {
+      const symbol = document.getElementById("symbol").value;
+      const model = document.getElementById("model").value;
+      const capital = Number(document.getElementById("capital").value) || 10000;
+      const intradayRaw = document.getElementById("intraday").value.trim();
+      const errBox = document.getElementById("error-box");
+      errBox.hidden = true;
+
+      try {
+        const riskUrl = `/api/v1/risk/${symbol}?timeframe=1d&model=${model}` +
+          (intradayRaw ? `&current_price=${encodeURIComponent(intradayRaw)}` : "");
+        const [riskRes, cmpRes, serRes] = await Promise.all([
+          fetch(riskUrl),
+          fetch(`/api/v1/compare/${symbol}?timeframe=1d&capital_usd=${capital}`),
+          fetch(`/api/v1/series/${symbol}?timeframe=1d&model=${model}&limit=120`)
+        ]);
+
+        if (!riskRes.ok) throw new Error((await riskRes.json()).detail || "Failed to load risk forecast");
+        const risk = await riskRes.json();
+        const cmp = await cmpRes.json();
+        const ser = await serRes.json();
+
+        document.getElementById("as-of").textContent =
+          `${risk.symbol} • Model: ${risk.model.toUpperCase()} • As of ${risk.as_of_timestamp.slice(0, 10)}`;
+        document.getElementById("kpi-close").textContent = fmtUSD(risk.last_close);
+        document.getElementById("kpi-vol").textContent = `${(risk.sigma_pred * 100).toFixed(2)}% / day`;
+        document.getElementById("kpi-ann").textContent = `Annualized: ${(risk.annualized_volatility * 100).toFixed(1)}%`;
+        document.getElementById("kpi-range").textContent =
+          `${fmtUSD(risk.expected_low_95)} – ${fmtUSD(risk.expected_high_95)}`;
+        document.getElementById("kpi-var").textContent =
+          `${fmtUSD(capital * risk.var_95)} / ${fmtUSD(capital * risk.var_99)}`;
+        document.getElementById("kpi-pos").textContent =
+          `Target Position: ${(risk.target_weight * 100).toFixed(1)}% (${fmtUSD(capital * risk.target_weight)})`;
+
+        const breachEl = document.getElementById("kpi-breach");
+        if (risk.intraday_var_95_breach === null) {
+          breachEl.innerHTML = `<span class="badge badge-ok">Enter Intraday Price to test breach</span>`;
+        } else if (risk.intraday_var_95_breach) {
+          breachEl.innerHTML = `<span class="badge badge-danger">VAR BREACH (${(risk.intraday_return * 100).toFixed(2)}%)</span>`;
+        } else {
+          breachEl.innerHTML = `<span class="badge badge-ok">Within VaR (${(risk.intraday_return * 100).toFixed(2)}%)</span>`;
+        }
+
+        const tbody = document.getElementById("compare-body");
+        tbody.innerHTML = cmp.models.map((m) => `
+          <tr>
+            <td>${m.model.toUpperCase()}</td>
+            <td>${m.pred_vol_daily_pct.toFixed(2)}%</td>
+            <td>${m.pred_vol_annual_pct.toFixed(1)}%</td>
+            <td>${fmtUSD(m.expected_low_95)} – ${fmtUSD(m.expected_high_95)}</td>
+            <td>${fmtUSD(m.var_95_usd)} (${m.var_95_pct.toFixed(2)}%)</td>
+            <td>${fmtUSD(m.var_99_usd)} (${m.var_99_pct.toFixed(2)}%)</td>
+            <td>${m.target_weight_pct.toFixed(1)}%</td>
+            <td>${fmtUSD(m.recommended_position_usd)}</td>
+          </tr>
+        `).join("");
+
+        renderChart(ser.points);
+      } catch (e) {
+        errBox.textContent = e.message;
+        errBox.hidden = false;
+      }
+    }
+
+    function renderChart(points) {
+      const svg = document.getElementById("chart");
+      if (!points || points.length === 0) { svg.innerHTML = ""; return; }
+      const W = 900, H = 240, padL = 42, padR = 12, padT = 12, padB = 26;
+      const plotW = W - padL - padR, plotH = H - padT - padB;
+      const maxVal = Math.max(...points.map(p => Math.max(p.pred_vol_pct, p.realized_vol_pct)), 1.0) * 1.1;
+
+      const x = (i) => padL + (i / Math.max(points.length - 1, 1)) * plotW;
+      const y = (v) => padT + plotH - (v / maxVal) * plotH;
+
+      const realPath = points.map((p, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(p.realized_vol_pct).toFixed(1)}`).join(" ");
+      const predPath = points.map((p, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(p.pred_vol_pct).toFixed(1)}`).join(" ");
+      const breaches = points.map((p, i) => p.var_95_breach
+        ? `<circle cx="${x(i).toFixed(1)}" cy="${y(p.realized_vol_pct).toFixed(1)}" r="4" fill="#ef4444"><title>${p.timestamp.slice(0,10)}: ${p.realized_return_pct}%</title></circle>`
+        : "").join("");
+
+      const gridTicks = [0, 0.5, 1.0].map((frac) => {
+        const val = maxVal * frac;
+        const yy = y(val).toFixed(1);
+        return `<line x1="${padL}" y1="${yy}" x2="${W - padR}" y2="${yy}" stroke="#23304c" stroke-dasharray="3,3" />
+                <text x="${padL - 6}" y="${Number(yy) + 4}" fill="#8fa3c7" font-size="11" text-anchor="end">${val.toFixed(1)}%</text>`;
+      }).join("");
+
+      svg.innerHTML = `
+        ${gridTicks}
+        <path d="${realPath}" fill="none" stroke="#22d3ee" stroke-width="1.5" opacity="0.75" />
+        <path d="${predPath}" fill="none" stroke="#3b82f6" stroke-width="2.2" />
+        ${breaches}
+        <text x="${padL}" y="${H - 6}" fill="#8fa3c7" font-size="11">${points[0].timestamp.slice(0,10)}</text>
+        <text x="${W - padR}" y="${H - 6}" fill="#8fa3c7" font-size="11" text-anchor="end">${points[points.length - 1].timestamp.slice(0,10)}</text>
+      `;
+    }
+
+    document.getElementById("refresh").addEventListener("click", loadDashboard);
+    document.getElementById("symbol").addEventListener("change", loadDashboard);
+    document.getElementById("model").addEventListener("change", loadDashboard);
+    loadDashboard();
+  </script>
+</body>
+</html>
