@@ -8,7 +8,7 @@
 [![FastAPI](https://img.shields.io/badge/FastAPI-Live%20Risk%20Desk-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![PyTorch](https://img.shields.io/badge/PyTorch-LSTM-EE4C2C?style=flat-square&logo=pytorch&logoColor=white)](https://pytorch.org/)
 [![LightGBM](https://img.shields.io/badge/LightGBM-Volatility%20Model-2E7D32?style=flat-square)](https://lightgbm.readthedocs.io/)
-[![Tests](https://img.shields.io/badge/pytest-20%2F20%20passed-2EA44F?style=flat-square&logo=pytest&logoColor=white)](tests/)
+[![Tests](https://img.shields.io/badge/pytest-21%2F21%20passed-2EA44F?style=flat-square&logo=pytest&logoColor=white)](tests/)
 [![Docker](https://img.shields.io/badge/Docker-Compose%20Ready-2496ED?style=flat-square&logo=docker&logoColor=white)](docker-compose.yml)
 
 [Overview](#overview) · [Architecture](#system-architecture) · [Benchmarks](#walk-forward-benchmark-results) · [API](#fastapi-endpoints--live-risk-desk) · [Quickstart](#quickstart) · [Structure](#project-structure)
@@ -26,11 +26,11 @@
 | Dimension | Verified Result |
 | :--- | :--- |
 | **Model Suite** | **5 Models** (`rolling`, `ewma`, `garch`, `lightgbm`, `lstm`) |
-| **Intraday Dataset** | **5,758 Supervised Bars** (`BTC/USDT 15m, h=1`) |
-| **Stationarity Check** | **ADF p = 9.932e-23** on log-returns |
-| **Best Volatility Loss** | **QLIKE = 1.8811** & **RMSE = 0.00268** (`LightGBM`) |
-| **Best VaR Calibration** | **Kupiec p = 0.971** & **4.99% Breach** (`EWMA`) |
-| **Automated Test Suite** | **20/20 `pytest` Passed** (unit, leakage & API checks) |
+| **Intraday Dataset** | **5,823 Supervised Bars** (`BTC/USDT 15m, h=1`) |
+| **Stationarity Check** | **ADF p = 5.232e-25** on log-returns |
+| **Best Volatility Loss** | **QLIKE = 1.8203** & **RMSE = 0.00272** (`LightGBM`) |
+| **Best VaR Calibration** | **Kupiec p = 0.844** (`LSTM`) & **p = 0.734** (`EWMA`) |
+| **Automated Test Suite** | **21/21 `pytest` Passed** (unit, leakage & API checks) |
 
 > [!NOTE]
 > **Leakage-Free Design:** All features (`EMA20`, `RSI14`, lagged realized volatility) are strictly causal, stationarity is verified via Augmented Dickey-Fuller (`ADF`), and cross-validation uses **purged walk-forward splits** so no future bar ever leaks into training or scaling.
@@ -90,33 +90,33 @@ $$
 
 ### 1. Intraday Crypto — `BTC/USDT (15m, h=1)`
 
-Source: [docs/benchmark_results.md](docs/benchmark_results.md) · **5,758 supervised bars** · **ADF p-value = `9.932e-23`**
+Source: [docs/benchmark_results.md](docs/benchmark_results.md) · **5,823 supervised bars** · **ADF p-value = `5.232e-25`**
 
 | Model | RMSE | MAE | QLIKE | VaR 95% Breach | Kupiec p | CVaR 95% | Strategy Sharpe | Strategy MDD | Buy&Hold Sharpe | Buy&Hold MDD |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `rolling` | 0.00292 | 0.00179 | 2.2440 | 6.16% | 0.001 | 0.0062 | -12.46 | 25.56% | -7.60 | 49.46% |
-| `ewma` | 0.00282 | 0.00177 | 2.0803 | **4.99%** | **0.971** | 0.0068 | **-11.46** | **22.10%** | -7.60 | 49.46% |
-| `garch` | 0.00280 | 0.00174 | 2.0131 | 4.82% | 0.589 | 0.0067 | -15.69 | 28.43% | -7.60 | 49.46% |
-| `lightgbm` | **0.00268** | **0.00169** | **1.8811** | 4.70% | 0.366 | 0.0080 | -24.94 | 39.16% | -7.60 | 49.46% |
-| `lstm` | 0.00299 | 0.00175 | 1.8860 | 4.82% | 0.589 | 0.0077 | -18.15 | 30.06% | -7.60 | 49.46% |
+| `rolling` | 0.00298 | 0.00183 | 2.2300 | 6.02% | 0.004 | 0.0063 | -11.98 | 25.07% | -7.00 | 49.46% |
+| `ewma` | 0.00289 | 0.00182 | 2.0733 | 4.89% | 0.734 | 0.0069 | **-11.04** | **21.77%** | -7.00 | 49.46% |
+| `garch` | 0.00291 | 0.00186 | 1.9786 | 4.65% | 0.288 | 0.0070 | -14.83 | 26.45% | -7.00 | 49.46% |
+| `lightgbm` | **0.00272** | **0.00170** | **1.8203** | 4.57% | 0.200 | 0.0081 | -21.96 | 35.67% | -7.00 | 49.46% |
+| `lstm` | 0.00319 | 0.00204 | 1.9378 | **4.93%** | **0.844** | 0.0071 | -14.31 | 24.85% | -7.00 | 49.46% |
 
 > [!TIP]
-> **Benchmark Takeaway:** `lightgbm` achieves the lowest point-forecast error (`RMSE = 0.00268`, `QLIKE = 1.8811`), while `ewma` (`Kupiec p = 0.971`, breach `4.99%`), `garch`, and `lstm` (`Kupiec p = 0.589`) maintain statistically well-calibrated VaR 95% bounds and cut maximum drawdown roughly in half compared to Buy & Hold (`49.46%`).
+> **Benchmark Takeaway:** `lightgbm` achieves the lowest point-forecast error (`RMSE = 0.00272`, `QLIKE = 1.8203`), while `lstm` (`Kupiec p = 0.844`, breach `4.93%`), `ewma` (`Kupiec p = 0.734`), and `garch` (`Kupiec p = 0.288`) maintain statistically well-calibrated VaR 95% bounds and cut maximum drawdown roughly in half compared to Buy & Hold (`49.46%`).
 
 ### 2. Daily 240-Bar Diagnostic Validation (`BTC/USDT 1d` & `SPY 1d`)
 
 | Asset (1d) | Model | 95% Hit Rate | VaR 95% Breach | Kupiec p |
 | :--- | :--- | ---: | ---: | ---: |
-| `BTC/USDT` | `rolling` | 91.2% | 6.67% | 0.259 |
-| `BTC/USDT` | `ewma` | 91.7% | 5.83% | **0.563** |
-| `BTC/USDT` | `garch` | 95.4% | 1.67% | 0.006 |
-| `BTC/USDT` | `lightgbm` | 92.1% | 4.17% | 0.542 |
-| `BTC/USDT` | `lstm` | **95.8%** | 2.92% | 0.109 |
+| `BTC/USDT` | `rolling` | 90.8% | 7.50% | 0.097 |
+| `BTC/USDT` | `ewma` | 91.2% | 6.67% | 0.259 |
+| `BTC/USDT` | `garch` | **95.0%** | 2.50% | 0.050 |
+| `BTC/USDT` | `lightgbm` | 92.9% | **5.83%** | **0.563** |
+| `BTC/USDT` | `lstm` | 92.5% | 6.67% | 0.259 |
 | `SPY` | `rolling` | 90.8% | 7.92% | 0.055 |
 | `SPY` | `ewma` | 92.5% | 7.50% | 0.097 |
 | `SPY` | `garch` | 95.0% | 5.83% | 0.563 |
-| `SPY` | `lightgbm` | 94.2% | **4.58%** | **0.764** |
-| `SPY` | `lstm` | **96.7%** | 3.75% | 0.353 |
+| `SPY` | `lightgbm` | 95.4% | 2.50% | 0.050 |
+| `SPY` | `lstm` | **95.8%** | **5.00%** | **1.000** |
 
 ---
 
@@ -199,7 +199,7 @@ uvicorn src.api.main:app --host 127.0.0.1 --port 8000
 # Run via Docker Compose
 docker compose up --build
 
-# Run unit, leakage & API tests (20 passed)
+# Run unit, leakage & API tests (21 passed)
 pytest -v
 ```
 

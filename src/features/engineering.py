@@ -97,6 +97,15 @@ def build_features(
     for win in cfg.vol_windows:
         out[f"rv_{win}"] = log_ret.rolling(window=win, min_periods=win).std(ddof=1)
 
+    for intraday_win in (4, 16):
+        if intraday_win not in cfg.vol_windows:
+            out[f"rv_{intraday_win}"] = log_ret.rolling(window=intraday_win, min_periods=intraday_win).std(ddof=1)
+
+    neg_sq = log_ret.clip(upper=0.0) ** 2
+    out["downside_vol_21"] = np.sqrt(neg_sq.rolling(window=21, min_periods=21).mean().clip(lower=0.0))
+    short_rv_col = f"rv_{cfg.vol_windows[0]}"
+    out["vol_of_vol_21"] = out[short_rv_col].rolling(window=21, min_periods=21).std(ddof=1).fillna(0.0)
+
     ewma_var = out["sq_return"].ewm(
         alpha=1.0 - cfg.ewma_lambda,
         adjust=False,
@@ -154,8 +163,11 @@ def build_features(
     out[f"drawdown_{cfg.drawdown_window}"] = (close / (rolling_peak + _EPS)) - 1.0
 
     ts_utc = pd.to_datetime(out["timestamp"], utc=True)
+    hour = ts_utc.dt.hour.astype("float64") + (ts_utc.dt.minute.astype("float64") / 60.0)
     dow = ts_utc.dt.dayofweek.astype("float64")
     month = (ts_utc.dt.month - 1).astype("float64")
+    out["hour_sin"] = np.sin(2.0 * np.pi * hour / 24.0)
+    out["hour_cos"] = np.cos(2.0 * np.pi * hour / 24.0)
     out["dow_sin"] = np.sin(2.0 * np.pi * dow / 7.0)
     out["dow_cos"] = np.cos(2.0 * np.pi * dow / 7.0)
     out["month_sin"] = np.sin(2.0 * np.pi * month / 12.0)

@@ -150,10 +150,11 @@ class LSTMVolatilityModel(VolatilityModel):
             num_layers=self.num_layers,
         ).to(self.device)
 
+        eff_batch = 128 if len(X_train) >= 1000 else self.batch_size
         train_ds = SequenceDataset(X_train, ret_norm_tr, y_vol_train, seq_len=self.seq_len)
         val_ds = SequenceDataset(X_val, ret_norm_va, y_vol_val, seq_len=self.seq_len)
-        train_loader = DataLoader(train_ds, batch_size=self.batch_size, shuffle=False)
-        val_loader = DataLoader(val_ds, batch_size=self.batch_size, shuffle=False)
+        train_loader = DataLoader(train_ds, batch_size=eff_batch, shuffle=False)
+        val_loader = DataLoader(val_ds, batch_size=eff_batch, shuffle=False)
 
         optimizer = torch.optim.AdamW(self.network.parameters(), lr=self.lr, weight_decay=1e-4)
         best_val_loss = float("inf")
@@ -223,7 +224,9 @@ class LSTMVolatilityModel(VolatilityModel):
                 mus.append(mu_norm_p.cpu().numpy() * self._train_sigma)
                 sigmas.append(sig_p.cpu().numpy() * self._vol_scale)
 
+        raw_sigma = np.concatenate(sigmas).astype(np.float64)
+        sigma = np.clip(raw_sigma, max(_MIN_SIGMA, 0.1 * self._train_sigma), 3.0 * self._train_sigma)
         return ModelPrediction(
             mu=np.concatenate(mus).astype(np.float64),
-            sigma=np.maximum(np.concatenate(sigmas).astype(np.float64), _MIN_SIGMA),
+            sigma=sigma,
         )

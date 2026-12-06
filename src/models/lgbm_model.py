@@ -16,10 +16,13 @@ class LightGBMVolatilityModel(VolatilityModel):
     def __init__(
         self,
         seed: int = 42,
-        n_estimators: int = 400,
-        learning_rate: float = 0.03,
-        num_leaves: int = 31,
-        min_child_samples: int = 20,
+        n_estimators: int = 500,
+        learning_rate: float = 0.025,
+        num_leaves: int = 15,
+        min_child_samples: int = 40,
+        max_depth: int = 5,
+        reg_alpha: float = 0.1,
+        reg_lambda: float = 1.0,
     ) -> None:
         """Initialize LightGBM hyperparameters."""
         self.seed = seed
@@ -27,18 +30,25 @@ class LightGBMVolatilityModel(VolatilityModel):
         self.learning_rate = learning_rate
         self.num_leaves = num_leaves
         self.min_child_samples = min_child_samples
+        self.max_depth = max_depth
+        self.reg_alpha = reg_alpha
+        self.reg_lambda = reg_lambda
         self.name = "lightgbm"
         self.vol_model: lgb.LGBMRegressor | None = None
         self.ret_model: lgb.LGBMRegressor | None = None
         self._vol_scale: float = 1.0
         self._train_sigma: float = 0.01
 
-    def _build_regressor(self) -> lgb.LGBMRegressor:
+    def _build_regressor(self, objective: str = "regression") -> lgb.LGBMRegressor:
         return lgb.LGBMRegressor(
+            objective=objective,
             n_estimators=self.n_estimators,
             learning_rate=self.learning_rate,
             num_leaves=self.num_leaves,
+            max_depth=self.max_depth,
             min_child_samples=self.min_child_samples,
+            reg_alpha=self.reg_alpha,
+            reg_lambda=self.reg_lambda,
             subsample=0.8,
             colsample_bytree=0.8,
             random_state=self.seed,
@@ -63,7 +73,7 @@ class LightGBMVolatilityModel(VolatilityModel):
         log_vol_train = np.log(np.maximum(np.asarray(y_vol_train, dtype=np.float64), _MIN_SIGMA))
         log_vol_val = np.log(np.maximum(np.asarray(y_vol_val, dtype=np.float64), _MIN_SIGMA))
 
-        self.vol_model = self._build_regressor()
+        self.vol_model = self._build_regressor(objective="huber")
         self.vol_model.fit(
             X_train,
             log_vol_train,
@@ -79,7 +89,7 @@ class LightGBMVolatilityModel(VolatilityModel):
             raw_scale = float(np.std(y_ret_va, ddof=1) / max(float(np.mean(raw_sigma_val)), _MIN_SIGMA))
         self._vol_scale = float(np.clip(raw_scale, 0.5, 6.0))
 
-        self.ret_model = self._build_regressor()
+        self.ret_model = self._build_regressor(objective="regression")
         self.ret_model.fit(
             X_train,
             y_ret_tr,

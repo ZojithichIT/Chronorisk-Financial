@@ -64,6 +64,17 @@ def _infer_asset_class(symbol: str) -> AssetClass:
     return "us_equity"
 
 
+def _default_max_train_size(timeframe: str) -> int:
+    tf = timeframe.strip().lower()
+    if tf == "15m":
+        return 2400
+    if tf == "1h":
+        return 1200
+    if tf == "4h":
+        return 720
+    return 504
+
+
 def _evaluate_model_walk_forward(
     model_name: str,
     df_sup: pd.DataFrame,
@@ -103,7 +114,7 @@ def _evaluate_model_walk_forward(
             model = EWMAVolatilityBaseline(lam=0.94).fit(returns_hist[fold.train_idx])
             pred = model.predict(returns_hist, fold.test_idx)
         elif model_name == "garch":
-            model = GARCHVolatilityModel().fit(returns_hist[fold.train_idx])
+            model = GARCHVolatilityModel().fit(returns_hist[fold.train_idx[-504:]])
             pred = model.predict(returns_hist, fold.test_idx)
         elif model_name == "lightgbm":
             model = LightGBMVolatilityModel(seed=seed).fit(
@@ -199,7 +210,7 @@ def run_walk_forward(
     model_choice: str = "lightgbm",
     horizon: int = 1,
     n_splits: int = 5,
-    max_train_size: int | None = 504,
+    max_train_size: int | None = None,
     raw_dir: Path | None = None,
     artifacts_dir: Path | None = None,
     report_path: Path | None = None,
@@ -207,6 +218,7 @@ def run_walk_forward(
     """Execute end-to-end purged walk-forward benchmark and save trained artifacts."""
     settings = get_settings()
     seed_everything(settings.seed)
+    resolved_max_train = max_train_size if max_train_size is not None else _default_max_train_size(timeframe)
 
     raw_df = load_from_parquet(symbol, timeframe, raw_dir=raw_dir or settings.raw_data_dir)
     if raw_df.empty:
@@ -222,7 +234,7 @@ def run_walk_forward(
         n_splits=n_splits,
         horizon=horizon,
         gap=horizon,
-        max_train_size=max_train_size,
+        max_train_size=resolved_max_train,
     )
     folds = splitter.split(len(df_sup))
 
@@ -283,7 +295,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--horizon", type=int, default=1, help="Forecast horizon in bars")
     parser.add_argument("--n-splits", type=int, default=5, help="Number of walk-forward folds")
-    parser.add_argument("--max-train-size", type=int, default=504, help="Rolling train window cap")
+    parser.add_argument("--max-train-size", type=int, default=None, help="Rolling train window cap (default: auto by timeframe)")
     return parser.parse_args(argv)
 
 
