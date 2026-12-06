@@ -13,7 +13,7 @@ from src.api.services.live_feed import LiveMarketFeed
 from src.api.services.risk_service import RiskService
 from src.evaluation.predict_report import generate_latest_multi_model_forecast
 from src.evaluation.run_walk_forward import run_walk_forward
-from src.ingestion.storage import save_to_parquet
+from src.ingestion.storage import load_from_parquet, save_to_parquet
 
 
 def _make_ohlcv(symbol: str, n_bars: int = 220, seed: int = 42) -> pd.DataFrame:
@@ -138,3 +138,58 @@ def test_api_forecast_risk_dashboard_and_error_responses(tmp_path: Path) -> None
         live_body = live_res.json()
         assert live_body["feed_status"] == "live"
         assert live_body["live_var_95_breach"] is True
+
+
+def test_live_feed_auto_backfills_internal_and_trailing_gaps(tmp_path: Path) -> None:
+    raw_dir = tmp_path / "raw"
+    bar_delta = pd.Timedelta("15min")
+    current_open = pd.Timestamp.now(tz="UTC").floor("15min")
+    full_ts = pd.date_range(end=current_open, periods=40, freq="15min", tz="UTC")
+    full_rows = [
+        [
+            int(ts.timestamp() * 1000),
+            40000.0 + idx * 10.0,
+            40020.0 + idx * 10.0,
+            39980.0 + idx * 10.0,
+            40005.0 + idx * 10.0,
+            100.0 + idx,
+        ]
+        for idx, ts in enumerate(full_ts)
+    ]
+
+    full_df = pd.DataFrame(
+        {
+            "timestamp": full_ts,
+            "symbol": pd.Series(["BTC/USDT"] * len(full_ts), dtype="string"),
+            "open": [r[1] for r in full_rows],
+            "high": [r[2] for r in full_rows],
+            "low": [r[3] for r in full_rows],
+            "close": [r[4] for r in full_rows],
+            "volume": [r[5] for r in full_rows],
+        }
+    )
+    # Remove an internal 6-bar hole [15..20] and trailing 8 bars (plus current in-flight bar)
+    gapped_df = pd.concat([full_df.iloc[:15], full_df.iloc[21:31]], ignore_index=True)
+    save_to_parquet(gapped_df, symbol="BTC/USDT", timeframe="15m", raw_dir=raw_dir)
+
+    class GapAwareMockExchange:
+        def fetch_ohlcv(
+            self,
+            symbol: str,
+            timeframe: str = "15m",
+            since: int | None = None,
+            limit: int = 1000,
+        ) -> list[list[float]]:
+            if since is None:
+                return full_rows[-limit:]
+            filtered = [row for row in full_rows if row[0] >= since]
+            return filtered[:limit]
+
+    feed = LiveMarketFeed(exchange=GapAwareMockExchange(), raw_dir=raw_dir)
+    snap = feed.poll_latest("BTC/USDT", timeframe="15m", raw_dir=raw_dir)
+    assert snap.feed_status == "live"
+
+    reloaded = load_from_parquet("BTC/USDT", "15m", raw_dir=raw_dir)
+    assert len(reloaded) == 39  # all 39 closed bars up to current_open - 15m
+    diffs = reloaded["timestamp"].diff().dropna()
+    assert bool((diffs == bar_delta).all())
