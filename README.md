@@ -8,7 +8,7 @@
 [![FastAPI](https://img.shields.io/badge/FastAPI-Live%20Risk%20Desk-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![PyTorch](https://img.shields.io/badge/PyTorch-LSTM-EE4C2C?style=flat-square&logo=pytorch&logoColor=white)](https://pytorch.org/)
 [![LightGBM](https://img.shields.io/badge/LightGBM-Volatility%20Model-2E7D32?style=flat-square)](https://lightgbm.readthedocs.io/)
-[![Tests](https://img.shields.io/badge/pytest-21%2F21%20passed-2EA44F?style=flat-square&logo=pytest&logoColor=white)](tests/)
+[![Tests](https://img.shields.io/badge/pytest-24%2F24%20passed-2EA44F?style=flat-square&logo=pytest&logoColor=white)](tests/)
 [![Docker](https://img.shields.io/badge/Docker-Compose%20Ready-2496ED?style=flat-square&logo=docker&logoColor=white)](docker-compose.yml)
 
 [Overview](#overview) · [Architecture](#system-architecture) · [Benchmarks](#walk-forward-benchmark-results) · [API](#fastapi-endpoints--live-risk-desk) · [Quickstart](#quickstart) · [Structure](#project-structure)
@@ -26,11 +26,11 @@
 | Dimension | Verified Result |
 | :--- | :--- |
 | **Model Suite** | **5 Models** (`rolling`, `ewma`, `garch`, `lightgbm`, `lstm`) |
-| **Intraday Dataset** | **5,823 Supervised Bars** (`BTC/USDT 15m, h=1`) |
-| **Stationarity Check** | **ADF p = 5.232e-25** on log-returns |
-| **Best Volatility Loss** | **QLIKE = 1.8203** & **RMSE = 0.00272** (`LightGBM`) |
-| **Best VaR Calibration** | **Kupiec p = 0.844** (`LSTM`) & **p = 0.734** (`EWMA`) |
-| **Automated Test Suite** | **21/21 `pytest` Passed** (unit, leakage & API checks) |
+| **Intraday Dataset** | **5,892 Supervised Bars** (`BTC/USDT 15m, h=1`) |
+| **Stationarity Check** | **ADF p = 5.903e-24** on log-returns |
+| **Best Volatility Loss** | **QLIKE = 1.8851** & **RMSE = 0.00280** (`LightGBM + RAG`) |
+| **Best VaR Calibration** | **Kupiec p = 0.846** (`LightGBM + RAG`, `5.07%` Breach) & **p = 0.738** (`LSTM + RAG`) |
+| **Automated Test Suite** | **24/24 `pytest` Passed** (unit, leakage, RAG & API checks) |
 
 > [!NOTE]
 > **Leakage-Free Design:** All features (`EMA20`, `RSI14`, lagged realized volatility) are strictly causal, stationarity is verified via Augmented Dickey-Fuller (`ADF`), and cross-validation uses **purged walk-forward splits** so no future bar ever leaks into training or scaling.
@@ -90,18 +90,18 @@ $$
 
 ### 1. Intraday Crypto — `BTC/USDT (15m, h=1)`
 
-Source: [docs/benchmark_results.md](docs/benchmark_results.md) · **5,823 supervised bars** · **ADF p-value = `5.232e-25`**
+Source: [docs/benchmark_results.md](docs/benchmark_results.md) · **5,892 supervised bars** · **ADF p-value = `5.903e-24`**
 
 | Model | RMSE | MAE | QLIKE | VaR 95% Breach | Kupiec p | CVaR 95% | Strategy Sharpe | Strategy MDD | Buy&Hold Sharpe | Buy&Hold MDD |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `rolling` | 0.00298 | 0.00183 | 2.2300 | 6.02% | 0.004 | 0.0063 | -11.98 | 25.07% | -7.00 | 49.46% |
-| `ewma` | 0.00289 | 0.00182 | 2.0733 | 4.89% | 0.734 | 0.0069 | **-11.04** | **21.77%** | -7.00 | 49.46% |
-| `garch` | 0.00291 | 0.00186 | 1.9786 | 4.65% | 0.288 | 0.0070 | -14.83 | 26.45% | -7.00 | 49.46% |
-| `lightgbm` | **0.00272** | **0.00170** | **1.8203** | 4.57% | 0.200 | 0.0081 | -21.96 | 35.67% | -7.00 | 49.46% |
-| `lstm` | 0.00319 | 0.00204 | 1.9378 | **4.93%** | **0.844** | 0.0071 | -14.31 | 24.85% | -7.00 | 49.46% |
+| `rolling` | 0.00304 | 0.00187 | 2.2335 | 5.99% | 0.004 | 0.0063 | -11.23 | 24.97% | -6.22 | 49.46% |
+| `ewma` | 0.00295 | 0.00186 | 2.0718 | 4.88% | 0.709 | 0.0070 | **-10.39** | **21.68%** | -6.22 | 49.46% |
+| `garch` | 0.00296 | 0.00189 | 1.9453 | 4.68% | 0.344 | 0.0069 | -14.87 | 27.01% | -6.22 | 49.46% |
+| `lightgbm` (+ RAG) | **0.00280** | **0.00172** | **1.8851** | **5.07%** | **0.846** | 0.0080 | -21.11 | 36.70% | -6.22 | 49.46% |
+| `lstm` (+ RAG) | 0.00329 | 0.00211 | 1.9688 | 5.11% | 0.738 | 0.0069 | -15.29 | 27.19% | -6.22 | 49.46% |
 
 > [!TIP]
-> **Benchmark Takeaway:** `lightgbm` achieves the lowest point-forecast error (`RMSE = 0.00272`, `QLIKE = 1.8203`), while `lstm` (`Kupiec p = 0.844`, breach `4.93%`), `ewma` (`Kupiec p = 0.734`), and `garch` (`Kupiec p = 0.288`) maintain statistically well-calibrated VaR 95% bounds and cut maximum drawdown roughly in half compared to Buy & Hold (`49.46%`).
+> **Benchmark Takeaway:** Causal Time-Series RAG features calibrate `lightgbm` to a near-exact `5.07%` VaR95 breach rate (`Kupiec p = 0.846`) while keeping the lowest `RMSE = 0.00280` and `QLIKE = 1.8851`. `lstm` (`Kupiec p = 0.738`), `ewma` (`Kupiec p = 0.709`), and `garch` (`Kupiec p = 0.344`) all pass Kupiec calibration and roughly halve Buy & Hold maximum drawdown (`49.46%`).
 
 ### 2. Daily 240-Bar Diagnostic Validation (`BTC/USDT 1d` & `SPY 1d`)
 
@@ -135,6 +135,8 @@ Interactive OpenAPI / Swagger documentation is available at `http://127.0.0.1:80
 | `GET` | `/api/v1/validation/{symbol}` | `timeframe`, `limit` | Rolling 240-bar hit-rate, VaR 95% breach %, and Kupiec POF |
 | `GET` | `/api/v1/live/{symbol}` | `timeframe`, `model`, `capital_usd` | Latest live market snapshot (`ccxt` / `yfinance`) + risk update |
 | `GET` | `/api/v1/stream/{symbol}` | `timeframe`, `model`, `capital_usd`, `interval_sec` | Real-time **Server-Sent Events (SSE)** stream |
+| `GET` | `/api/v1/rag/analogs/{symbol}` | `timeframe`, `top_k` | Top-K strictly past historical market regime analogs (RAG A) |
+| `GET` | `/api/v1/rag/explain/{symbol}` | `timeframe`, `model`, `capital_usd`, `top_k` | Grounded Risk Copilot briefing combining quant + analogs + RSS news (RAG A+B) |
 
 <details>
 <summary>Sample API Requests (<code>curl</code>)</summary>
@@ -199,7 +201,7 @@ uvicorn src.api.main:app --host 127.0.0.1 --port 8000
 # Run via Docker Compose
 docker compose up --build
 
-# Run unit, leakage & API tests (21 passed)
+# Run unit, leakage, RAG & API tests (24 passed)
 pytest -v
 ```
 
@@ -240,6 +242,10 @@ Chronorisk-Financial/
 │   │   ├── backtest.py                           # Volatility-targeted strategy backtester
 │   │   ├── run_walk_forward.py                   # CLI walk-forward benchmark runner
 │   │   └── predict_report.py                     # CLI capital & VaR report generator
+│   ├── rag/
+│   │   ├── pattern_retriever.py                  # Causal Time-Series Pattern RAG (Part A)
+│   │   ├── news_store.py                         # RSS News & Macro TF-IDF RAG store (Part B)
+│   │   └── copilot.py                            # Grounded Risk Copilot briefing synthesizer
 │   └── api/
 │       ├── main.py                               # FastAPI app initialization & lifespan
 │       ├── schemas/risk.py                       # Pydantic response models
