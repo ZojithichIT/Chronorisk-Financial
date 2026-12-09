@@ -1,0 +1,275 @@
+"""Causal Financial News & Macro RAG store with RSS ingestion and offline fallback."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from email.utils import parsedate_to_datetime
+import json
+from pathlib import Path
+import time
+import xml.etree.ElementTree as ET
+
+import httpx
+import numpy as np
+import pandas as pd
+from sklearn.feature_extraction.text import TfidfVectorizer
+
+from src.utils.logging import get_logger
+
+logger = get_logger(__name__)
+
+_RSS_FEEDS: tuple[tuple[str, str], ...] = (
+    ("CoinDesk", "https://www.coindesk.com/arc/outboundfeeds/rss/"),
+    ("CoinTelegraph", "https://cointelegraph.com/rss"),
+    ("Yahoo Finance", "https://feeds.finance.yahoo.com/rss/2.0/headline?s=SPY&region=US&lang=en-US"),
+)
+
+_POS_WORDS = {
+    "surge", "rally", "gain", "gains", "bullish", "inflow", "inflows", "approval",
+    "approved", "adopt", "adoption", "growth", "rebound", "breakout", "record",
+    "cooling", "dovish", "easing", "support", "upgrade", "strong",
+}
+_NEG_WORDS = {
+    "crash", "drop", "plunge", "selloff", "sell-off", "bearish", "outflow", "outflows",
+    "hack", "exploit", "bankruptcy", "lawsuit", "sec", "ban", "tariff", "tariffs",
+    "hawkish", "hike", "inflation", "recession", "liquidation", "liquidations", "fear",
+    "warning", "slump", "default", "volatility", "uncertainty",
+}
+_EVENT_RISK_WORDS = {
+    "fomc", "fed", "cpi", "ppi", "nfp", "payroll", "rate", "rates", "sec", "etf",
+    "tariff", "tariffs", "liquidation", "liquidations", "hack", "exploit", "halving",
+    "expiry", "options", "geopolitical", "inflation", "earnings", "treasury",
+}
+
+
+@dataclass(frozen=True)
+class NewsDocument:
+    """Timestamped news article with domain sentiment and event-risk scores."""
+
+    title: str
+    source: str
+    url: str
+    published_utc: pd.Timestamp
+    sentiment_score: float
+    event_risk_score: float
+    relevance_score: float = 0.0
+
+
+def score_headline(title: str) -> tuple[float, float]:
+    """Score a financial headline into (sentiment_score in [-1, 1], event_risk_score in [0, 1])."""
+    tokens = {tok.strip(".,:;!?()[]{}\"'").lower() for tok in title.split()}
+    pos = len(tokens & _POS_WORDS)
+    neg = len(tokens & _NEG_WORDS)
+    raw_sent = (pos - neg) / max(pos + neg, 1)
+    sentiment = float(np.clip(raw_sent, -1.0, 1.0))
+
+    risk_hits = len(tokens & _EVENT_RISK_WORDS)
+    event_risk = float(np.clip(0.15 + 0.25 * risk_hits + (0.15 if neg > pos else 0.0), 0.0, 1.0))
+    return round(sentiment, 3), round(event_risk, 3)
+
+
+def _seed_documents(now_utc: pd.Timestamp) -> list[NewsDocument]:
+    samples = [
+        ("Bitcoin ETF flows stabilize ahead of US macro inflation and Fed rate commentary", "ChronoRisk Macro Desk", "https://finance.yahoo.com", now_utc - pd.Timedelta(hours=2)),
+        ("Crypto derivatives open interest rises as intraday volatility compresses near EMA20", "ChronoRisk Crypto Desk", "https://www.coindesk.com", now_utc - pd.Timedelta(hours=4)),
+        ("S&P 500 SPY traders watch Treasury yields and FOMC liquidity signals", "ChronoRisk Equities Desk", "https://finance.yahoo.com", now_utc - pd.Timedelta(hours=6)),
+        ("Options expiry and leveraged liquidation clusters elevate short-term BTC tail risk", "ChronoRisk Derivatives Watch", "https://cointelegraph.com", now_utc - pd.Timedelta(hours=8)),
+    ]
+    docs: list[NewsDocument] = []
+    for title, source, url, ts in samples:
+        sent, risk = score_headline(title)
+        docs.append(
+            NewsDocument(
+                title=title,
+                source=source,
+                url=url,
+                published_utc=ts,
+                sentiment_score=sent,
+                event_risk_score=risk,
+            )
+        )
+    return docs
+
+
+class NewsRAGStore:
+    """Fetches, caches, scores, and retrieves timestamped financial headlines via TF-IDF."""
+
+    def __init__(
+        self,
+        cache_path: Path | None = None,
+        ttl_seconds: int = 600,
+        enable_network: bool = True,
+    ) -> None:
+        self.cache_path = cache_path
+        self.ttl_seconds = ttl_seconds
+        self.enable_network = enable_network
+        self._docs: list[NewsDocument] = []
+        self._last_refresh: float = 0.0
+
+    def add_documents(self, docs: list[NewsDocument]) -> None:
+        """Append or replace in-memory news documents (useful for deterministic testing)."""
+        self._docs = list(docs)
+        self._last_refresh = time.monotonic()
+
+    def _parse_rss(self, source: str, xml_text: str) -> list[NewsDocument]:
+        docs: list[NewsDocument] = []
+        root = ET.fromstring(xml_text)
+        for item in root.findall(".//item")[:15]:
+            title_el = item.find("title")
+            link_el = item.find("link")
+            pub_el = item.find("pubDate")
+            title = (title_el.text or "").strip() if title_el is not None else ""
+            if not title:
+                continue
+            url = (link_el.text or "").strip() if link_el is not None else ""
+            pub_ts = pd.Timestamp.now(tz="UTC")
+            if pub_el is not None and pub_el.text:
+                try:
+                    dt = parsedate_to_datetime(pub_el.text.strip())
+                    pub_ts = pd.Timestamp(dt).tz_convert("UTC") if dt.tzinfo else pd.Timestamp(dt, tz="UTC")
+                except Exception:
+                    pass
+            sent, risk = score_headline(title)
+            docs.append(
+                NewsDocument(
+                    title=title,
+                    source=source,
+                    url=url,
+                    published_utc=pub_ts,
+                    sentiment_score=sent,
+                    event_risk_score=risk,
+                )
+            )
+        return docs
+
+    def _load_disk_cache(self) -> list[NewsDocument]:
+        if self.cache_path is None or not self.cache_path.exists():
+            return []
+        try:
+            payload = json.loads(self.cache_path.read_text(encoding="utf-8"))
+            return [
+                NewsDocument(
+                    title=row["title"],
+                    source=row["source"],
+                    url=row["url"],
+                    published_utc=pd.Timestamp(row["published_utc"]),
+                    sentiment_score=float(row["sentiment_score"]),
+                    event_risk_score=float(row["event_risk_score"]),
+                )
+                for row in payload
+            ]
+        except Exception:
+            return []
+
+    def _save_disk_cache(self, docs: list[NewsDocument]) -> None:
+        if self.cache_path is None or not docs:
+            return
+        try:
+            self.cache_path.parent.mkdir(parents=True, exist_ok=True)
+            serialized = [
+                {
+                    "title": d.title,
+                    "source": d.source,
+                    "url": d.url,
+                    "published_utc": d.published_utc.isoformat(),
+                    "sentiment_score": d.sentiment_score,
+                    "event_risk_score": d.event_risk_score,
+                }
+                for d in docs[:60]
+            ]
+            self.cache_path.write_text(json.dumps(serialized, indent=2), encoding="utf-8")
+        except Exception:
+            pass
+
+    def refresh(self, force: bool = False) -> list[NewsDocument]:
+        """Refresh news corpus from RSS feeds, falling back gracefully to disk/seed cache."""
+        now_mono = time.monotonic()
+        if not force and self._docs and (now_mono - self._last_refresh) < self.ttl_seconds:
+            return self._docs
+
+        fetched: list[NewsDocument] = []
+        if self.enable_network:
+            try:
+                with httpx.Client(timeout=4.0, follow_redirects=True) as client:
+                    for source, url in _RSS_FEEDS:
+                        try:
+                            resp = client.get(url)
+                            if resp.status_code == 200 and resp.text:
+                                fetched.extend(self._parse_rss(source, resp.text))
+                        except Exception as exc:
+                            logger.debug("RSS fetch failed for %s: %s", source, exc)
+            except Exception as exc:
+                logger.debug("News HTTP client error: %s", exc)
+
+        if fetched:
+            seen_titles: set[str] = set()
+            deduped: list[NewsDocument] = []
+            for doc in sorted(fetched, key=lambda d: d.published_utc, reverse=True):
+                key = doc.title.lower()
+                if key not in seen_titles:
+                    seen_titles.add(key)
+                    deduped.append(doc)
+            self._docs = deduped
+            self._save_disk_cache(deduped)
+        elif not self._docs:
+            disk_docs = self._load_disk_cache()
+            self._docs = disk_docs if disk_docs else _seed_documents(pd.Timestamp.now(tz="UTC"))
+
+        self._last_refresh = now_mono
+        return self._docs
+
+    def retrieve(
+        self,
+        query: str,
+        symbol: str,
+        as_of_utc: pd.Timestamp | None = None,
+        top_k: int = 3,
+    ) -> list[NewsDocument]:
+        """Retrieve Top-K causal headlines published at or before ``as_of_utc``."""
+        corpus = self.refresh()
+        if as_of_utc is not None:
+            cutoff = pd.Timestamp(as_of_utc)
+            cutoff = cutoff.tz_localize("UTC") if cutoff.tzinfo is None else cutoff.tz_convert("UTC")
+            eligible = [d for d in corpus if d.published_utc <= cutoff]
+        else:
+            eligible = list(corpus)
+
+        if not eligible:
+            return []
+
+        sym_clean = symbol.upper().replace("/", " ").replace("-", " ")
+        full_query = f"{sym_clean} {query}".strip()
+
+        titles = [d.title for d in eligible]
+        vec = TfidfVectorizer(stop_words="english", ngram_range=(1, 2))
+        try:
+            tfidf = vec.fit_transform(titles + [full_query])
+            doc_vecs = tfidf[:-1]
+            q_vec = tfidf[-1]
+            sims = (doc_vecs @ q_vec.T).toarray().ravel()
+        except ValueError:
+            sims = np.zeros(len(eligible), dtype=np.float64)
+
+        sym_tokens = [tok.lower() for tok in sym_clean.split() if len(tok) >= 3]
+        if "BTC" in sym_clean:
+            sym_tokens.extend(["bitcoin", "crypto"])
+
+        scored: list[NewsDocument] = []
+        for idx, doc in enumerate(eligible):
+            lower_title = doc.title.lower()
+            boost = 0.25 if any(tok in lower_title for tok in sym_tokens) else 0.0
+            rel = round(float(sims[idx]) + boost, 4)
+            scored.append(
+                NewsDocument(
+                    title=doc.title,
+                    source=doc.source,
+                    url=doc.url,
+                    published_utc=doc.published_utc,
+                    sentiment_score=doc.sentiment_score,
+                    event_risk_score=doc.event_risk_score,
+                    relevance_score=rel,
+                )
+            )
+
+        scored.sort(key=lambda d: (d.relevance_score, d.published_utc.value), reverse=True)
+        return scored[:top_k]
