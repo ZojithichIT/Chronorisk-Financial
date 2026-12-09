@@ -30,6 +30,7 @@ from src.models.baselines import EWMAVolatilityBaseline, RollingVolatilityBaseli
 from src.models.garch_model import GARCHVolatilityModel
 from src.models.lgbm_model import LightGBMVolatilityModel
 from src.models.lstm_model import LSTMVolatilityModel
+from src.rag.pattern_retriever import CausalPatternRetriever, extract_state_matrix
 from src.utils.logging import get_logger
 from src.utils.seeding import seed_everything
 
@@ -83,8 +84,10 @@ def _evaluate_model_walk_forward(
     annualization_factor: float,
     fee_rate: float,
     seed: int,
+    horizon: int = 1,
 ) -> tuple[BenchmarkRow, dict[str, Any]]:
     X_all = df_sup[feature_cols].to_numpy(dtype=np.float64)
+    state_all, state_cols = extract_state_matrix(df_sup)
     y_ret_all = df_sup["target_return"].to_numpy(dtype=np.float64)
     y_vol_all = df_sup["target_volatility"].to_numpy(dtype=np.float64)
     returns_hist = df_sup["log_return"].to_numpy(dtype=np.float64)
@@ -97,15 +100,31 @@ def _evaluate_model_walk_forward(
     last_artifact: dict[str, Any] = {}
 
     for fold in folds:
-        X_tr_s, X_va_s, X_te_s, scaler = scale_fold(
-            X_all[fold.train_idx],
-            X_all[fold.val_idx],
-            X_all[fold.test_idx],
-            scaler_type="standard",
-        )
         y_ret_tr, y_vol_tr = y_ret_all[fold.train_idx], y_vol_all[fold.train_idx]
         y_ret_va, y_vol_va = y_ret_all[fold.val_idx], y_vol_all[fold.val_idx]
         y_ret_te, y_vol_te = y_ret_all[fold.test_idx], y_vol_all[fold.test_idx]
+
+        retriever: CausalPatternRetriever | None = None
+        if model_name in {"lightgbm", "lstm"}:
+            retriever = CausalPatternRetriever(top_k=20, horizon=horizon).fit(
+                state_all[fold.train_idx],
+                y_vol_tr,
+                y_ret_tr,
+            )
+            X_tr_raw = np.hstack([X_all[fold.train_idx], retriever.transform_train_causal(state_all[fold.train_idx])])
+            X_va_raw = np.hstack([X_all[fold.val_idx], retriever.transform(state_all[fold.val_idx])])
+            X_te_raw = np.hstack([X_all[fold.test_idx], retriever.transform(state_all[fold.test_idx])])
+        else:
+            X_tr_raw = X_all[fold.train_idx]
+            X_va_raw = X_all[fold.val_idx]
+            X_te_raw = X_all[fold.test_idx]
+
+        X_tr_s, X_va_s, X_te_s, scaler = scale_fold(
+            X_tr_raw,
+            X_va_raw,
+            X_te_raw,
+            scaler_type="standard",
+        )
 
         if model_name == "rolling":
             model = RollingVolatilityBaseline(window=21).fit(returns_hist[fold.train_idx])
@@ -139,6 +158,8 @@ def _evaluate_model_walk_forward(
             "model": model,
             "scaler": scaler,
             "feature_cols": feature_cols,
+            "rag_retriever": retriever,
+            "rag_state_cols": state_cols if retriever is not None else [],
         }
 
     mu_cat = np.concatenate(oos_mu)
@@ -257,6 +278,7 @@ def run_walk_forward(
             annualization_factor=ann_factor,
             fee_rate=fee_rate,
             seed=settings.seed,
+            horizon=horizon,
         )
         results.append(row)
         artifact["symbol"] = symbol

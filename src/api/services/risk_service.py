@@ -110,6 +110,26 @@ class RiskService:
             )
         return valid_df
 
+    def _build_scaled_features(
+        self,
+        valid_df: pd.DataFrame,
+        bundle: dict[str, Any],
+        tail_rows: int | None = None,
+    ) -> np.ndarray:
+        """Build feature matrix (plus causal RAG features when present) and apply fold scaler."""
+        df_slice = valid_df.iloc[-tail_rows:] if tail_rows is not None else valid_df
+        feature_cols: list[str] = bundle["feature_cols"]
+        X_base = df_slice[feature_cols].to_numpy(dtype=np.float64)
+        retriever = bundle.get("rag_retriever")
+        state_cols: list[str] = bundle.get("rag_state_cols") or []
+        if retriever is not None and state_cols:
+            X_state = df_slice[state_cols].to_numpy(dtype=np.float64)
+            rag_feats = retriever.transform(X_state)
+            X_full = np.hstack([X_base, rag_feats])
+        else:
+            X_full = X_base
+        return bundle["scaler"].transform(X_full)
+
     def _predict_latest(self, symbol: str, timeframe: str, model_name: str) -> tuple[dict[str, Any], float, float, float, object]:
         resolved_symbol = _normalize_api_symbol(symbol)
         bundle = self._get_bundle(resolved_symbol, timeframe, model_name)
@@ -119,20 +139,18 @@ class RiskService:
         as_of_ts = latest_row["timestamp"].to_pydatetime()
         last_close = float(latest_row["close"])
         model = bundle["model"]
-        feature_cols: list[str] = bundle["feature_cols"]
 
         if model_name in {"rolling", "ewma", "garch"}:
             returns_hist = valid_df["log_return"].to_numpy(dtype=np.float64)
             target_idx = np.array([len(returns_hist) - 1], dtype=np.int64)
             pred = model.predict(returns_hist, target_idx)
         else:
-            scaler = bundle["scaler"]
-            X_latest = valid_df[feature_cols].to_numpy(dtype=np.float64)
-            X_scaled = scaler.transform(X_latest)
             if model_name == "lstm":
-                pred_all = model.predict(X_scaled[-model.seq_len :])
+                X_scaled = self._build_scaled_features(valid_df, bundle, tail_rows=model.seq_len)
+                pred_all = model.predict(X_scaled)
                 return bundle, float(pred_all.mu[-1]), float(pred_all.sigma[-1]), last_close, as_of_ts
-            pred = model.predict(X_scaled[-1:])
+            X_scaled = self._build_scaled_features(valid_df, bundle, tail_rows=1)
+            pred = model.predict(X_scaled)
 
         return bundle, float(pred.mu[0]), float(pred.sigma[0]), last_close, as_of_ts
 
@@ -288,7 +306,7 @@ class RiskService:
             target_idx = np.arange(len(returns_hist), dtype=np.int64)
             pred = model.predict(returns_hist, target_idx)
         else:
-            X_scaled = bundle["scaler"].transform(valid_df[feature_cols].to_numpy(dtype=np.float64))
+            X_scaled = self._build_scaled_features(valid_df, bundle)
             pred = model.predict(X_scaled)
 
         # Align bar t prediction (for t+1) with bar t+1 realized return
@@ -384,12 +402,11 @@ class RiskService:
                 continue
 
             model = bundle["model"]
-            feature_cols: list[str] = bundle["feature_cols"]
             if m_name in {"rolling", "ewma", "garch"}:
                 returns_hist = valid_df["log_return"].to_numpy(dtype=np.float64)
                 pred = model.predict(returns_hist, np.arange(n_bars, dtype=np.int64))
             else:
-                X_scaled = bundle["scaler"].transform(valid_df[feature_cols].to_numpy(dtype=np.float64))
+                X_scaled = self._build_scaled_features(valid_df, bundle)
                 pred = model.predict(X_scaled)
 
             mu_p = pred.mu[eval_slice]
