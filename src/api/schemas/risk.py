@@ -164,3 +164,51 @@ class ValidationReportResponse(BaseModel):
     latest_rsi_14: float
     rsi_regime: str
     models: list[ModelValidationItem]
+
+
+class HistoricalAnalogItem(BaseModel):
+    """Single historical market regime analog retrieved by Time-Series RAG."""
+
+    timestamp: datetime
+    similarity: float
+    next_return_pct: float
+    next_vol_pct: float
+    regime_label: str
+
+
+class RAGAnalogsResponse(BaseModel):
+    """Top-K historical market analogs matching the latest closed bar."""
+
+    symbol: str
+    timeframe: str
+    as_of_timestamp: datetime
+    analogs: list[HistoricalAnalogItem]
+
+
+class NewsItem(BaseModel):
+    """Timestamped financial news headline retrieved by News RAG."""
+
+    title: str
+    source: str
+    url: str
+    published_utc: datetime
+    sentiment_score: float
+    event_risk_score: float
+    relevance_score: float
+
+
+class RAGExplainResponse(BaseModel):
+    """Grounded Risk Copilot briefing combining quant, historical analog, and news RAG."""
+
+    symbol: str
+    timeframe: str
+    model: str
+    capital_usd: float
+    risk_level: str
+    headline_sentiment: float
+    macro_event_risk: float
+    summary: str
+    drivers: list[str]
+    actionable_guidance: str
+    analogs: list[HistoricalAnalogItem]
+    news_items: list[NewsItem]

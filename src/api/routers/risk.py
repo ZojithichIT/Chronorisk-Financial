@@ -14,8 +14,12 @@ from src.api.schemas.risk import (
     AllModelsForecastResponse,
     ForecastResponse,
     HealthResponse,
+    HistoricalAnalogItem,
     LiveTickResponse,
+    NewsItem,
     PredictionSeriesResponse,
+    RAGAnalogsResponse,
+    RAGExplainResponse,
     RiskReportResponse,
     ValidationReportResponse,
 )
@@ -26,6 +30,12 @@ from src.api.services.risk_service import (
     SymbolNotFoundError,
     _normalize_api_symbol,
 )
+from src.config import get_settings
+from src.features.engineering import build_features
+from src.ingestion.storage import load_from_parquet
+from src.rag.copilot import RiskCopilot
+from src.rag.news_store import NewsRAGStore
+from src.rag.pattern_retriever import find_top_historical_analogs
 
 router = APIRouter()
 
@@ -42,6 +52,15 @@ def _get_live_feed(request: Request) -> LiveMarketFeed:
         feed = LiveMarketFeed(raw_dir=_get_service(request).raw_dir)
         request.app.state.live_feed = feed
     return feed
+
+
+def _get_news_store(request: Request) -> NewsRAGStore:
+    store = getattr(request.app.state, "news_store", None)
+    if store is None:
+        cache_path = get_settings().raw_data_dir / "news_cache.json"
+        store = NewsRAGStore(cache_path=cache_path)
+        request.app.state.news_store = store
+    return store
 
 
 def _build_live_tick(
@@ -119,6 +138,114 @@ def get_forecast(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+@router.get("/api/v1/rag/analogs/{symbol}", response_model=RAGAnalogsResponse, tags=["rag"])
+def get_rag_analogs(
+    symbol: str,
+    request: Request,
+    timeframe: str = Query(default="15m"),
+    top_k: int = Query(default=3, ge=1, le=10),
+) -> RAGAnalogsResponse:
+    """Retrieve Top-K strictly past market regime analogs matching the latest closed bar."""
+    service = _get_service(request)
+    resolved_symbol = _normalize_api_symbol(symbol)
+    raw_df = load_from_parquet(resolved_symbol, timeframe, raw_dir=service.raw_dir)
+    if raw_df.empty:
+        raise HTTPException(status_code=404, detail=f"No raw data found for {resolved_symbol} ({timeframe}).")
+    feat_df = build_features(raw_df).dropna().reset_index(drop=True)
+    if len(feat_df) < 65:
+        raise HTTPException(status_code=422, detail=f"Insufficient bars for RAG analogs on {resolved_symbol}.")
+    analogs = find_top_historical_analogs(feat_df, horizon=1, top_k=top_k)
+    return RAGAnalogsResponse(
+        symbol=resolved_symbol,
+        timeframe=timeframe,
+        as_of_timestamp=feat_df["timestamp"].iloc[-1].to_pydatetime(),
+        analogs=[
+            HistoricalAnalogItem(
+                timestamp=a.timestamp.to_pydatetime(),
+                similarity=a.similarity,
+                next_return_pct=a.next_return_pct,
+                next_vol_pct=a.next_vol_pct,
+                regime_label=a.regime_label,
+            )
+            for a in analogs
+        ],
+    )
+
+
+@router.get("/api/v1/rag/explain/{symbol}", response_model=RAGExplainResponse, tags=["rag"])
+def get_rag_explain(
+    symbol: str,
+    request: Request,
+    timeframe: str = Query(default="15m"),
+    model: str = Query(default="garch"),
+    capital_usd: float = Query(default=10_000.0, gt=0.0),
+    top_k: int = Query(default=3, ge=1, le=10),
+) -> RAGExplainResponse:
+    """Synthesize a grounded Risk Copilot briefing from quant metrics, historical analogs, and news RAG."""
+    service = _get_service(request)
+    resolved_symbol = _normalize_api_symbol(symbol)
+    try:
+        risk_report = service.get_risk_report(symbol=resolved_symbol, timeframe=timeframe, model=model)
+        val_report = service.get_validation_report(symbol=resolved_symbol, timeframe=timeframe, limit=240)
+    except SymbolNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except InsufficientHistoryError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    raw_df = load_from_parquet(resolved_symbol, timeframe, raw_dir=service.raw_dir)
+    feat_df = build_features(raw_df).dropna().reset_index(drop=True)
+    analogs = find_top_historical_analogs(feat_df, horizon=1, top_k=top_k)
+
+    store = _get_news_store(request)
+    query = f"volatility risk {val_report.rsi_regime} macro inflation"
+    news_docs = store.retrieve(query=query, symbol=resolved_symbol, top_k=top_k)
+
+    briefing = RiskCopilot().synthesize(
+        symbol=resolved_symbol,
+        timeframe=timeframe,
+        model=model,
+        capital_usd=capital_usd,
+        risk=risk_report,
+        validation=val_report,
+        analogs=analogs,
+        news_items=news_docs,
+    )
+    return RAGExplainResponse(
+        symbol=resolved_symbol,
+        timeframe=timeframe,
+        model=model,
+        capital_usd=capital_usd,
+        risk_level=briefing.risk_level,
+        headline_sentiment=briefing.headline_sentiment,
+        macro_event_risk=briefing.macro_event_risk,
+        summary=briefing.summary,
+        drivers=briefing.drivers,
+        actionable_guidance=briefing.actionable_guidance,
+        analogs=[
+            HistoricalAnalogItem(
+                timestamp=a.timestamp.to_pydatetime(),
+                similarity=a.similarity,
+                next_return_pct=a.next_return_pct,
+                next_vol_pct=a.next_vol_pct,
+                regime_label=a.regime_label,
+            )
+            for a in briefing.analogs
+        ],
+        news_items=[
+            NewsItem(
+                title=n.title,
+                source=n.source,
+                url=n.url,
+                published_utc=n.published_utc.to_pydatetime(),
+                sentiment_score=n.sentiment_score,
+                event_risk_score=n.event_risk_score,
+                relevance_score=n.relevance_score,
+            )
+            for n in briefing.news_items
+        ],
+    )
+
+
 @router.get("/api/v1/risk/{symbol}", response_model=RiskReportResponse, tags=["risk"])
 def get_risk_report(
     symbol: str,
@@ -146,6 +273,114 @@ def get_risk_report(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+@router.get("/api/v1/rag/analogs/{symbol}", response_model=RAGAnalogsResponse, tags=["rag"])
+def get_rag_analogs(
+    symbol: str,
+    request: Request,
+    timeframe: str = Query(default="15m"),
+    top_k: int = Query(default=3, ge=1, le=10),
+) -> RAGAnalogsResponse:
+    """Retrieve Top-K strictly past market regime analogs matching the latest closed bar."""
+    service = _get_service(request)
+    resolved_symbol = _normalize_api_symbol(symbol)
+    raw_df = load_from_parquet(resolved_symbol, timeframe, raw_dir=service.raw_dir)
+    if raw_df.empty:
+        raise HTTPException(status_code=404, detail=f"No raw data found for {resolved_symbol} ({timeframe}).")
+    feat_df = build_features(raw_df).dropna().reset_index(drop=True)
+    if len(feat_df) < 65:
+        raise HTTPException(status_code=422, detail=f"Insufficient bars for RAG analogs on {resolved_symbol}.")
+    analogs = find_top_historical_analogs(feat_df, horizon=1, top_k=top_k)
+    return RAGAnalogsResponse(
+        symbol=resolved_symbol,
+        timeframe=timeframe,
+        as_of_timestamp=feat_df["timestamp"].iloc[-1].to_pydatetime(),
+        analogs=[
+            HistoricalAnalogItem(
+                timestamp=a.timestamp.to_pydatetime(),
+                similarity=a.similarity,
+                next_return_pct=a.next_return_pct,
+                next_vol_pct=a.next_vol_pct,
+                regime_label=a.regime_label,
+            )
+            for a in analogs
+        ],
+    )
+
+
+@router.get("/api/v1/rag/explain/{symbol}", response_model=RAGExplainResponse, tags=["rag"])
+def get_rag_explain(
+    symbol: str,
+    request: Request,
+    timeframe: str = Query(default="15m"),
+    model: str = Query(default="garch"),
+    capital_usd: float = Query(default=10_000.0, gt=0.0),
+    top_k: int = Query(default=3, ge=1, le=10),
+) -> RAGExplainResponse:
+    """Synthesize a grounded Risk Copilot briefing from quant metrics, historical analogs, and news RAG."""
+    service = _get_service(request)
+    resolved_symbol = _normalize_api_symbol(symbol)
+    try:
+        risk_report = service.get_risk_report(symbol=resolved_symbol, timeframe=timeframe, model=model)
+        val_report = service.get_validation_report(symbol=resolved_symbol, timeframe=timeframe, limit=240)
+    except SymbolNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except InsufficientHistoryError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    raw_df = load_from_parquet(resolved_symbol, timeframe, raw_dir=service.raw_dir)
+    feat_df = build_features(raw_df).dropna().reset_index(drop=True)
+    analogs = find_top_historical_analogs(feat_df, horizon=1, top_k=top_k)
+
+    store = _get_news_store(request)
+    query = f"volatility risk {val_report.rsi_regime} macro inflation"
+    news_docs = store.retrieve(query=query, symbol=resolved_symbol, top_k=top_k)
+
+    briefing = RiskCopilot().synthesize(
+        symbol=resolved_symbol,
+        timeframe=timeframe,
+        model=model,
+        capital_usd=capital_usd,
+        risk=risk_report,
+        validation=val_report,
+        analogs=analogs,
+        news_items=news_docs,
+    )
+    return RAGExplainResponse(
+        symbol=resolved_symbol,
+        timeframe=timeframe,
+        model=model,
+        capital_usd=capital_usd,
+        risk_level=briefing.risk_level,
+        headline_sentiment=briefing.headline_sentiment,
+        macro_event_risk=briefing.macro_event_risk,
+        summary=briefing.summary,
+        drivers=briefing.drivers,
+        actionable_guidance=briefing.actionable_guidance,
+        analogs=[
+            HistoricalAnalogItem(
+                timestamp=a.timestamp.to_pydatetime(),
+                similarity=a.similarity,
+                next_return_pct=a.next_return_pct,
+                next_vol_pct=a.next_vol_pct,
+                regime_label=a.regime_label,
+            )
+            for a in briefing.analogs
+        ],
+        news_items=[
+            NewsItem(
+                title=n.title,
+                source=n.source,
+                url=n.url,
+                published_utc=n.published_utc.to_pydatetime(),
+                sentiment_score=n.sentiment_score,
+                event_risk_score=n.event_risk_score,
+                relevance_score=n.relevance_score,
+            )
+            for n in briefing.news_items
+        ],
+    )
+
+
 @router.get("/api/v1/compare/{symbol}", response_model=AllModelsForecastResponse, tags=["risk"])
 def compare_models(
     symbol: str,
@@ -165,6 +400,114 @@ def compare_models(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except InsufficientHistoryError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.get("/api/v1/rag/analogs/{symbol}", response_model=RAGAnalogsResponse, tags=["rag"])
+def get_rag_analogs(
+    symbol: str,
+    request: Request,
+    timeframe: str = Query(default="15m"),
+    top_k: int = Query(default=3, ge=1, le=10),
+) -> RAGAnalogsResponse:
+    """Retrieve Top-K strictly past market regime analogs matching the latest closed bar."""
+    service = _get_service(request)
+    resolved_symbol = _normalize_api_symbol(symbol)
+    raw_df = load_from_parquet(resolved_symbol, timeframe, raw_dir=service.raw_dir)
+    if raw_df.empty:
+        raise HTTPException(status_code=404, detail=f"No raw data found for {resolved_symbol} ({timeframe}).")
+    feat_df = build_features(raw_df).dropna().reset_index(drop=True)
+    if len(feat_df) < 65:
+        raise HTTPException(status_code=422, detail=f"Insufficient bars for RAG analogs on {resolved_symbol}.")
+    analogs = find_top_historical_analogs(feat_df, horizon=1, top_k=top_k)
+    return RAGAnalogsResponse(
+        symbol=resolved_symbol,
+        timeframe=timeframe,
+        as_of_timestamp=feat_df["timestamp"].iloc[-1].to_pydatetime(),
+        analogs=[
+            HistoricalAnalogItem(
+                timestamp=a.timestamp.to_pydatetime(),
+                similarity=a.similarity,
+                next_return_pct=a.next_return_pct,
+                next_vol_pct=a.next_vol_pct,
+                regime_label=a.regime_label,
+            )
+            for a in analogs
+        ],
+    )
+
+
+@router.get("/api/v1/rag/explain/{symbol}", response_model=RAGExplainResponse, tags=["rag"])
+def get_rag_explain(
+    symbol: str,
+    request: Request,
+    timeframe: str = Query(default="15m"),
+    model: str = Query(default="garch"),
+    capital_usd: float = Query(default=10_000.0, gt=0.0),
+    top_k: int = Query(default=3, ge=1, le=10),
+) -> RAGExplainResponse:
+    """Synthesize a grounded Risk Copilot briefing from quant metrics, historical analogs, and news RAG."""
+    service = _get_service(request)
+    resolved_symbol = _normalize_api_symbol(symbol)
+    try:
+        risk_report = service.get_risk_report(symbol=resolved_symbol, timeframe=timeframe, model=model)
+        val_report = service.get_validation_report(symbol=resolved_symbol, timeframe=timeframe, limit=240)
+    except SymbolNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except InsufficientHistoryError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    raw_df = load_from_parquet(resolved_symbol, timeframe, raw_dir=service.raw_dir)
+    feat_df = build_features(raw_df).dropna().reset_index(drop=True)
+    analogs = find_top_historical_analogs(feat_df, horizon=1, top_k=top_k)
+
+    store = _get_news_store(request)
+    query = f"volatility risk {val_report.rsi_regime} macro inflation"
+    news_docs = store.retrieve(query=query, symbol=resolved_symbol, top_k=top_k)
+
+    briefing = RiskCopilot().synthesize(
+        symbol=resolved_symbol,
+        timeframe=timeframe,
+        model=model,
+        capital_usd=capital_usd,
+        risk=risk_report,
+        validation=val_report,
+        analogs=analogs,
+        news_items=news_docs,
+    )
+    return RAGExplainResponse(
+        symbol=resolved_symbol,
+        timeframe=timeframe,
+        model=model,
+        capital_usd=capital_usd,
+        risk_level=briefing.risk_level,
+        headline_sentiment=briefing.headline_sentiment,
+        macro_event_risk=briefing.macro_event_risk,
+        summary=briefing.summary,
+        drivers=briefing.drivers,
+        actionable_guidance=briefing.actionable_guidance,
+        analogs=[
+            HistoricalAnalogItem(
+                timestamp=a.timestamp.to_pydatetime(),
+                similarity=a.similarity,
+                next_return_pct=a.next_return_pct,
+                next_vol_pct=a.next_vol_pct,
+                regime_label=a.regime_label,
+            )
+            for a in briefing.analogs
+        ],
+        news_items=[
+            NewsItem(
+                title=n.title,
+                source=n.source,
+                url=n.url,
+                published_utc=n.published_utc.to_pydatetime(),
+                sentiment_score=n.sentiment_score,
+                event_risk_score=n.event_risk_score,
+                relevance_score=n.relevance_score,
+            )
+            for n in briefing.news_items
+        ],
+    )
 
 
 @router.get("/api/v1/series/{symbol}", response_model=PredictionSeriesResponse, tags=["risk"])
@@ -188,6 +531,114 @@ def get_prediction_series(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except InsufficientHistoryError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.get("/api/v1/rag/analogs/{symbol}", response_model=RAGAnalogsResponse, tags=["rag"])
+def get_rag_analogs(
+    symbol: str,
+    request: Request,
+    timeframe: str = Query(default="15m"),
+    top_k: int = Query(default=3, ge=1, le=10),
+) -> RAGAnalogsResponse:
+    """Retrieve Top-K strictly past market regime analogs matching the latest closed bar."""
+    service = _get_service(request)
+    resolved_symbol = _normalize_api_symbol(symbol)
+    raw_df = load_from_parquet(resolved_symbol, timeframe, raw_dir=service.raw_dir)
+    if raw_df.empty:
+        raise HTTPException(status_code=404, detail=f"No raw data found for {resolved_symbol} ({timeframe}).")
+    feat_df = build_features(raw_df).dropna().reset_index(drop=True)
+    if len(feat_df) < 65:
+        raise HTTPException(status_code=422, detail=f"Insufficient bars for RAG analogs on {resolved_symbol}.")
+    analogs = find_top_historical_analogs(feat_df, horizon=1, top_k=top_k)
+    return RAGAnalogsResponse(
+        symbol=resolved_symbol,
+        timeframe=timeframe,
+        as_of_timestamp=feat_df["timestamp"].iloc[-1].to_pydatetime(),
+        analogs=[
+            HistoricalAnalogItem(
+                timestamp=a.timestamp.to_pydatetime(),
+                similarity=a.similarity,
+                next_return_pct=a.next_return_pct,
+                next_vol_pct=a.next_vol_pct,
+                regime_label=a.regime_label,
+            )
+            for a in analogs
+        ],
+    )
+
+
+@router.get("/api/v1/rag/explain/{symbol}", response_model=RAGExplainResponse, tags=["rag"])
+def get_rag_explain(
+    symbol: str,
+    request: Request,
+    timeframe: str = Query(default="15m"),
+    model: str = Query(default="garch"),
+    capital_usd: float = Query(default=10_000.0, gt=0.0),
+    top_k: int = Query(default=3, ge=1, le=10),
+) -> RAGExplainResponse:
+    """Synthesize a grounded Risk Copilot briefing from quant metrics, historical analogs, and news RAG."""
+    service = _get_service(request)
+    resolved_symbol = _normalize_api_symbol(symbol)
+    try:
+        risk_report = service.get_risk_report(symbol=resolved_symbol, timeframe=timeframe, model=model)
+        val_report = service.get_validation_report(symbol=resolved_symbol, timeframe=timeframe, limit=240)
+    except SymbolNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except InsufficientHistoryError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    raw_df = load_from_parquet(resolved_symbol, timeframe, raw_dir=service.raw_dir)
+    feat_df = build_features(raw_df).dropna().reset_index(drop=True)
+    analogs = find_top_historical_analogs(feat_df, horizon=1, top_k=top_k)
+
+    store = _get_news_store(request)
+    query = f"volatility risk {val_report.rsi_regime} macro inflation"
+    news_docs = store.retrieve(query=query, symbol=resolved_symbol, top_k=top_k)
+
+    briefing = RiskCopilot().synthesize(
+        symbol=resolved_symbol,
+        timeframe=timeframe,
+        model=model,
+        capital_usd=capital_usd,
+        risk=risk_report,
+        validation=val_report,
+        analogs=analogs,
+        news_items=news_docs,
+    )
+    return RAGExplainResponse(
+        symbol=resolved_symbol,
+        timeframe=timeframe,
+        model=model,
+        capital_usd=capital_usd,
+        risk_level=briefing.risk_level,
+        headline_sentiment=briefing.headline_sentiment,
+        macro_event_risk=briefing.macro_event_risk,
+        summary=briefing.summary,
+        drivers=briefing.drivers,
+        actionable_guidance=briefing.actionable_guidance,
+        analogs=[
+            HistoricalAnalogItem(
+                timestamp=a.timestamp.to_pydatetime(),
+                similarity=a.similarity,
+                next_return_pct=a.next_return_pct,
+                next_vol_pct=a.next_vol_pct,
+                regime_label=a.regime_label,
+            )
+            for a in briefing.analogs
+        ],
+        news_items=[
+            NewsItem(
+                title=n.title,
+                source=n.source,
+                url=n.url,
+                published_utc=n.published_utc.to_pydatetime(),
+                sentiment_score=n.sentiment_score,
+                event_risk_score=n.event_risk_score,
+                relevance_score=n.relevance_score,
+            )
+            for n in briefing.news_items
+        ],
+    )
 
 
 @router.get("/api/v1/live/{symbol}", response_model=LiveTickResponse, tags=["live"])
@@ -268,3 +719,111 @@ def get_validation_report(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except InsufficientHistoryError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.get("/api/v1/rag/analogs/{symbol}", response_model=RAGAnalogsResponse, tags=["rag"])
+def get_rag_analogs(
+    symbol: str,
+    request: Request,
+    timeframe: str = Query(default="15m"),
+    top_k: int = Query(default=3, ge=1, le=10),
+) -> RAGAnalogsResponse:
+    """Retrieve Top-K strictly past market regime analogs matching the latest closed bar."""
+    service = _get_service(request)
+    resolved_symbol = _normalize_api_symbol(symbol)
+    raw_df = load_from_parquet(resolved_symbol, timeframe, raw_dir=service.raw_dir)
+    if raw_df.empty:
+        raise HTTPException(status_code=404, detail=f"No raw data found for {resolved_symbol} ({timeframe}).")
+    feat_df = build_features(raw_df).dropna().reset_index(drop=True)
+    if len(feat_df) < 65:
+        raise HTTPException(status_code=422, detail=f"Insufficient bars for RAG analogs on {resolved_symbol}.")
+    analogs = find_top_historical_analogs(feat_df, horizon=1, top_k=top_k)
+    return RAGAnalogsResponse(
+        symbol=resolved_symbol,
+        timeframe=timeframe,
+        as_of_timestamp=feat_df["timestamp"].iloc[-1].to_pydatetime(),
+        analogs=[
+            HistoricalAnalogItem(
+                timestamp=a.timestamp.to_pydatetime(),
+                similarity=a.similarity,
+                next_return_pct=a.next_return_pct,
+                next_vol_pct=a.next_vol_pct,
+                regime_label=a.regime_label,
+            )
+            for a in analogs
+        ],
+    )
+
+
+@router.get("/api/v1/rag/explain/{symbol}", response_model=RAGExplainResponse, tags=["rag"])
+def get_rag_explain(
+    symbol: str,
+    request: Request,
+    timeframe: str = Query(default="15m"),
+    model: str = Query(default="garch"),
+    capital_usd: float = Query(default=10_000.0, gt=0.0),
+    top_k: int = Query(default=3, ge=1, le=10),
+) -> RAGExplainResponse:
+    """Synthesize a grounded Risk Copilot briefing from quant metrics, historical analogs, and news RAG."""
+    service = _get_service(request)
+    resolved_symbol = _normalize_api_symbol(symbol)
+    try:
+        risk_report = service.get_risk_report(symbol=resolved_symbol, timeframe=timeframe, model=model)
+        val_report = service.get_validation_report(symbol=resolved_symbol, timeframe=timeframe, limit=240)
+    except SymbolNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except InsufficientHistoryError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    raw_df = load_from_parquet(resolved_symbol, timeframe, raw_dir=service.raw_dir)
+    feat_df = build_features(raw_df).dropna().reset_index(drop=True)
+    analogs = find_top_historical_analogs(feat_df, horizon=1, top_k=top_k)
+
+    store = _get_news_store(request)
+    query = f"volatility risk {val_report.rsi_regime} macro inflation"
+    news_docs = store.retrieve(query=query, symbol=resolved_symbol, top_k=top_k)
+
+    briefing = RiskCopilot().synthesize(
+        symbol=resolved_symbol,
+        timeframe=timeframe,
+        model=model,
+        capital_usd=capital_usd,
+        risk=risk_report,
+        validation=val_report,
+        analogs=analogs,
+        news_items=news_docs,
+    )
+    return RAGExplainResponse(
+        symbol=resolved_symbol,
+        timeframe=timeframe,
+        model=model,
+        capital_usd=capital_usd,
+        risk_level=briefing.risk_level,
+        headline_sentiment=briefing.headline_sentiment,
+        macro_event_risk=briefing.macro_event_risk,
+        summary=briefing.summary,
+        drivers=briefing.drivers,
+        actionable_guidance=briefing.actionable_guidance,
+        analogs=[
+            HistoricalAnalogItem(
+                timestamp=a.timestamp.to_pydatetime(),
+                similarity=a.similarity,
+                next_return_pct=a.next_return_pct,
+                next_vol_pct=a.next_vol_pct,
+                regime_label=a.regime_label,
+            )
+            for a in briefing.analogs
+        ],
+        news_items=[
+            NewsItem(
+                title=n.title,
+                source=n.source,
+                url=n.url,
+                published_utc=n.published_utc.to_pydatetime(),
+                sentiment_score=n.sentiment_score,
+                event_risk_score=n.event_risk_score,
+                relevance_score=n.relevance_score,
+            )
+            for n in briefing.news_items
+        ],
+    )

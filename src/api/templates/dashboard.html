@@ -618,6 +618,46 @@
           </table>
         </div>
       </section>
+
+      <section class="card" aria-label="RAG market memory and risk copilot">
+        <div class="card-head" style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;">
+          <div>
+            <h2 style="margin:0;font-size:15px;font-weight:500;">RAG Market Memory &amp; Risk Copilot</h2>
+            <div class="meta-line" id="rag-meta" style="font-size:12px;color:var(--text-muted);margin-top:2px;">Historical regime analogs (Part A) + News/Macro retrieval (Part B)</div>
+          </div>
+          <span id="rag-risk-pill" style="padding:4px 10px;border-radius:999px;font-size:11px;font-weight:600;border:1px solid var(--hairline-strong);background:var(--bg-raised);color:var(--text-secondary);">LOADING</span>
+        </div>
+
+        <div id="rag-summary" style="padding:12px 14px;border-radius:8px;background:var(--bg-deep);border:1px solid var(--hairline);font-size:13px;line-height:20px;color:var(--text-primary);margin-bottom:10px;">
+          Waiting for RAG Risk Copilot briefing...
+        </div>
+        <div id="rag-guidance" style="font-size:12px;color:var(--positive);margin-bottom:14px;"></div>
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;">
+          <div>
+            <div class="section-label" style="padding:0 0 8px;">Top Historical Analogs (Causal Pattern RAG)</div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Timestamp (UTC)</th>
+                    <th>Sim</th>
+                    <th>Next Ret</th>
+                    <th>Next Vol</th>
+                    <th>Regime</th>
+                  </tr>
+                </thead>
+                <tbody id="rag-analogs-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div>
+            <div class="section-label" style="padding:0 0 8px;">Retrieved Macro &amp; Crypto Headlines (News RAG)</div>
+            <div id="rag-news-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+          </div>
+        </div>
+      </section>
     </main>
   </div>
 
@@ -755,6 +795,45 @@
       `).join("");
     }
 
+    function applyRagUI(rag) {
+      if (!rag) return;
+      const pill = document.getElementById("rag-risk-pill");
+      pill.textContent = `${rag.risk_level} RISK`;
+      const colorMap = {
+        LOW: "var(--positive)",
+        MODERATE: "var(--accent)",
+        ELEVATED: "var(--amber)",
+        CRITICAL: "var(--negative)"
+      };
+      const c = colorMap[rag.risk_level] || "var(--text-secondary)";
+      pill.style.color = c;
+      pill.style.borderColor = c;
+
+      document.getElementById("rag-meta").textContent =
+        `Sentiment ${rag.headline_sentiment >= 0 ? "+" : ""}${rag.headline_sentiment.toFixed(2)} · Event Risk ${rag.macro_event_risk.toFixed(2)}`;
+      document.getElementById("rag-summary").textContent = rag.summary;
+      document.getElementById("rag-guidance").textContent = `Guidance: ${rag.actionable_guidance}`;
+
+      document.getElementById("rag-analogs-body").innerHTML = (rag.analogs || []).map((a) => `
+        <tr>
+          <td style="font-family:var(--font-mono);font-size:12px;">${a.timestamp.slice(0, 16).replace("T", " ")}</td>
+          <td>${(a.similarity * 100).toFixed(1)}%</td>
+          <td style="color:${a.next_return_pct >= 0 ? "var(--positive)" : "var(--negative)"};">${a.next_return_pct >= 0 ? "+" : ""}${a.next_return_pct.toFixed(2)}%</td>
+          <td>${a.next_vol_pct.toFixed(2)}%</td>
+          <td>${a.regime_label}</td>
+        </tr>
+      `).join("") || '<tr><td colspan="5" style="color:var(--text-muted);">No analogs available</td></tr>';
+
+      document.getElementById("rag-news-list").innerHTML = (rag.news_items || []).map((n) => `
+        <a href="${n.url || "#"}" target="_blank" rel="noopener noreferrer" style="display:block;padding:10px 12px;border-radius:8px;background:var(--bg-deep);border:1px solid var(--hairline);text-decoration:none;color:var(--text-primary);">
+          <div style="font-size:13px;line-height:18px;margin-bottom:4px;">${n.title}</div>
+          <div style="font-size:11px;color:var(--text-muted);font-family:var(--font-mono);">
+            ${n.source} · Sent ${n.sentiment_score >= 0 ? "+" : ""}${n.sentiment_score.toFixed(2)} · EventRisk ${n.event_risk_score.toFixed(2)}
+          </div>
+        </a>
+      `).join("") || '<div style="font-size:12px;color:var(--text-muted);">No headlines retrieved.</div>';
+    }
+
     async function loadStaticPanels() {
       const model = document.getElementById("model").value;
       const capital = Number(document.getElementById("capital").value) || 10000;
@@ -794,6 +873,11 @@
         `).join("");
 
         renderActiveChart();
+
+        fetch(`/api/v1/rag/explain/${activeSymbol}?timeframe=${activeTimeframe}&model=${model}&capital_usd=${capital}&top_k=3`)
+          .then((r) => (r.ok ? r.json() : null))
+          .then((rag) => applyRagUI(rag))
+          .catch(() => {});
       } catch (err) {
         errBox.textContent = err.message;
         errBox.hidden = false;
