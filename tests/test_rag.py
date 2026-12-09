@@ -114,3 +114,35 @@ def test_rag_analogs_and_explain_endpoints(tmp_path: Path) -> None:
         assert len(explain_body["analogs"]) == 3
         assert len(explain_body["news_items"]) >= 1
         assert "actionable_guidance" in explain_body
+
+
+def test_pattern_retriever_float32_and_max_bank_cap() -> None:
+    rng = np.random.default_rng(7)
+    X = rng.normal(0.0, 1.0, size=(120, 6))
+    y_vol = np.abs(rng.normal(0.01, 0.002, size=120)) + 1e-4
+    y_ret = rng.normal(0.0, 0.01, size=120)
+
+    ret = CausalPatternRetriever(top_k=10, horizon=1, min_history=20, max_bank_size=50).fit(X, y_vol, y_ret)
+    assert ret._bank_norm is not None
+    assert ret._bank_norm.dtype == np.float32
+    assert len(ret._bank_norm) == 50
+
+    out_train = ret.transform_train_causal(X)
+    assert out_train.shape == (120, len(RAG_FEATURE_NAMES))
+    assert not np.isnan(out_train).any()
+
+
+def test_news_store_precomputed_tfidf_and_vietnamese_fpt() -> None:
+    t0 = pd.Timestamp("2026-12-09T12:00:00Z")
+    docs = [
+        NewsDocument("FPT tăng mạnh nhờ mua ròng khối ngoại và kỳ vọng lãi suất giảm", "CafeF VN", "https://cafef.vn", t0 - pd.Timedelta(hours=1), 0.6, 0.4),
+        NewsDocument("QQQ drops as Fed signals hawkish rate path", "Yahoo QQQ", "https://finance.yahoo.com", t0 - pd.Timedelta(hours=2), -0.7, 0.7),
+    ]
+    store = NewsRAGStore(enable_network=False)
+    store.add_documents(docs)
+    vec_id = id(store._vectorizer)
+    assert store._doc_matrix is not None
+
+    res_fpt = store.retrieve(query="FPT vnindex lãi suất", symbol="FPT", as_of_utc=t0, top_k=2)
+    assert res_fpt[0].source == "CafeF VN"
+    assert id(store._vectorizer) == vec_id  # Reused cached vectorizer without refitting

@@ -440,6 +440,14 @@
           <span>BTC/USDT</span>
           <span class="asset-meta">15m live</span>
         </button>
+        <button type="button" class="asset-btn" data-symbol="ETH-USDT" data-tf="15m">
+          <span>ETH/USDT</span>
+          <span class="asset-meta">15m live</span>
+        </button>
+        <button type="button" class="asset-btn" data-symbol="SOL-USDT" data-tf="15m">
+          <span>SOL/USDT</span>
+          <span class="asset-meta">15m live</span>
+        </button>
         <button type="button" class="asset-btn" data-symbol="BTC-USDT" data-tf="1d">
           <span>BTC/USDT</span>
           <span class="asset-meta">1d live</span>
@@ -447,6 +455,14 @@
         <button type="button" class="asset-btn" data-symbol="SPY" data-tf="1d">
           <span>SPY</span>
           <span class="asset-meta">1d · 252</span>
+        </button>
+        <button type="button" class="asset-btn" data-symbol="QQQ" data-tf="1d">
+          <span>QQQ</span>
+          <span class="asset-meta">1d · 252</span>
+        </button>
+        <button type="button" class="asset-btn" data-symbol="FPT" data-tf="1d">
+          <span>FPT</span>
+          <span class="asset-meta">1d · VN</span>
         </button>
       </div>
 
@@ -672,6 +688,8 @@
     let binanceWs = null;
     let sseSource = null;
     let barCloseEpochMs = null;
+    let feedSeq = 0;
+    let activeAbort = null;
 
     const fmtUSD = (v) => "$" + Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -835,6 +853,15 @@
     }
 
     async function loadStaticPanels() {
+      const seq = ++feedSeq;
+      disconnectStreams();
+      if (activeAbort) activeAbort.abort();
+      activeAbort = new AbortController();
+      const signal = activeAbort.signal;
+      liveCandle = null;
+      latestForecast = null;
+      barCloseEpochMs = null;
+
       const model = document.getElementById("model").value;
       const capital = Number(document.getElementById("capital").value) || 10000;
       const errBox = document.getElementById("error-box");
@@ -842,17 +869,20 @@
 
       try {
         const [liveRes, cmpRes, serRes, valRes] = await Promise.all([
-          fetch(`/api/v1/live/${activeSymbol}?timeframe=${activeTimeframe}&model=${model}&capital_usd=${capital}`),
-          fetch(`/api/v1/compare/${activeSymbol}?timeframe=${activeTimeframe}&capital_usd=${capital}`),
-          fetch(`/api/v1/series/${activeSymbol}?timeframe=${activeTimeframe}&model=${model}&limit=100`),
-          fetch(`/api/v1/validation/${activeSymbol}?timeframe=${activeTimeframe}&limit=240`)
+          fetch(`/api/v1/live/${activeSymbol}?timeframe=${activeTimeframe}&model=${model}&capital_usd=${capital}`, { signal }),
+          fetch(`/api/v1/compare/${activeSymbol}?timeframe=${activeTimeframe}&capital_usd=${capital}`, { signal }),
+          fetch(`/api/v1/series/${activeSymbol}?timeframe=${activeTimeframe}&model=${model}&limit=100`, { signal }),
+          fetch(`/api/v1/validation/${activeSymbol}?timeframe=${activeTimeframe}&limit=240`, { signal })
         ]);
 
+        if (seq !== feedSeq) return false;
         if (!liveRes.ok) throw new Error((await liveRes.json()).detail || "Failed to load forecast");
         const tick = await liveRes.json();
         const cmp = await cmpRes.json();
         const ser = await serRes.json();
         const val = await valRes.json();
+        if (seq !== feedSeq) return false;
+
         closedSeries = ser.points || [];
 
         applyValidationUI(val, model);
@@ -874,22 +904,40 @@
 
         renderActiveChart();
 
-        fetch(`/api/v1/rag/explain/${activeSymbol}?timeframe=${activeTimeframe}&model=${model}&capital_usd=${capital}&top_k=3`)
+        fetch(`/api/v1/rag/explain/${activeSymbol}?timeframe=${activeTimeframe}&model=${model}&capital_usd=${capital}&top_k=3`, { signal })
           .then((r) => (r.ok ? r.json() : null))
-          .then((rag) => applyRagUI(rag))
+          .then((rag) => { if (seq === feedSeq) applyRagUI(rag); })
           .catch(() => {});
+
+        return true;
       } catch (err) {
-        errBox.textContent = err.message;
-        errBox.hidden = false;
+        if (err && err.name === "AbortError") return false;
+        if (seq === feedSeq) {
+          errBox.textContent = err.message;
+          errBox.hidden = false;
+        }
+        return false;
       }
     }
 
     function disconnectStreams() {
-      if (binanceWs) { binanceWs.onclose = null; binanceWs.close(); binanceWs = null; }
-      if (sseSource) { sseSource.close(); sseSource = null; }
+      if (binanceWs) {
+        binanceWs.onmessage = null;
+        binanceWs.onerror = null;
+        binanceWs.onclose = null;
+        binanceWs.close();
+        binanceWs = null;
+      }
+      if (sseSource) {
+        sseSource.onmessage = null;
+        sseSource.onerror = null;
+        sseSource.close();
+        sseSource = null;
+      }
     }
 
-    function connectLiveStreams() {
+    function connectLiveStreams(expectedSeq = feedSeq) {
+      if (expectedSeq !== feedSeq) return;
       disconnectStreams();
       liveCandle = null;
 
@@ -899,11 +947,14 @@
         return;
       }
 
-      if (activeSymbol === "BTC-USDT") {
-        const wsUrl = `wss://stream.binance.com:9443/ws/btcusdt@kline_${activeTimeframe}`;
+      if (activeSymbol.endsWith("-USDT")) {
+        const wsPair = activeSymbol.replace("-", "").toLowerCase();
+        const wsUrl = `wss://stream.binance.com:9443/ws/${wsPair}@kline_${activeTimeframe}`;
         try {
-          binanceWs = new WebSocket(wsUrl);
-          binanceWs.onmessage = (evt) => {
+          const ws = new WebSocket(wsUrl);
+          binanceWs = ws;
+          ws.onmessage = (evt) => {
+            if (expectedSeq !== feedSeq || binanceWs !== ws) return;
             const msg = JSON.parse(evt.data);
             const k = msg && msg.k;
             if (!k) return;
@@ -923,29 +974,38 @@
 
             if (k.x === true) {
               liveCandle = null;
-              loadStaticPanels();
+              loadStaticPanels().then((ok) => { if (ok) connectLiveStreams(feedSeq); });
             }
           };
-          binanceWs.onerror = () => connectFallbackSSE();
-          binanceWs.onclose = () => {
-            if (document.getElementById("auto-stream").checked && activeSymbol === "BTC-USDT") connectFallbackSSE();
+          ws.onerror = () => { if (expectedSeq === feedSeq) connectFallbackSSE(expectedSeq); };
+          ws.onclose = () => {
+            if (expectedSeq === feedSeq && document.getElementById("auto-stream").checked && activeSymbol.endsWith("-USDT")) {
+              connectFallbackSSE(expectedSeq);
+            }
           };
           return;
         } catch (_) {
-          connectFallbackSSE();
+          connectFallbackSSE(expectedSeq);
           return;
         }
       }
-      connectFallbackSSE();
+      connectFallbackSSE(expectedSeq);
     }
 
-    function connectFallbackSSE() {
-      if (sseSource) sseSource.close();
+    function connectFallbackSSE(expectedSeq = feedSeq) {
+      if (expectedSeq !== feedSeq) return;
+      if (sseSource) {
+        sseSource.onmessage = null;
+        sseSource.onerror = null;
+        sseSource.close();
+      }
       const model = document.getElementById("model").value;
       const capital = Number(document.getElementById("capital").value) || 10000;
       const url = `/api/v1/stream/${activeSymbol}?timeframe=${activeTimeframe}&model=${model}&capital_usd=${capital}&interval_sec=5`;
-      sseSource = new EventSource(url);
-      sseSource.onmessage = (evt) => {
+      const es = new EventSource(url);
+      sseSource = es;
+      es.onmessage = (evt) => {
+        if (expectedSeq !== feedSeq || sseSource !== es) return;
         try { applyForecastMeta(JSON.parse(evt.data)); } catch (_) {}
       };
     }
@@ -1184,7 +1244,7 @@
       document.querySelectorAll(".asset-btn").forEach((btn) => {
         btn.classList.toggle("active", btn.dataset.symbol === sym && btn.dataset.tf === tf);
       });
-      loadStaticPanels().then(connectLiveStreams);
+      loadStaticPanels().then((ok) => { if (ok) connectLiveStreams(feedSeq); });
     }
 
     document.querySelectorAll(".asset-btn").forEach((btn) => {
@@ -1202,11 +1262,11 @@
       document.getElementById("tab-candles").classList.remove("active");
       renderActiveChart();
     });
-    document.getElementById("model").addEventListener("change", () => loadStaticPanels().then(connectLiveStreams));
-    document.getElementById("auto-stream").addEventListener("change", connectLiveStreams);
-    document.getElementById("refresh").addEventListener("click", () => loadStaticPanels().then(connectLiveStreams));
+    document.getElementById("model").addEventListener("change", () => loadStaticPanels().then((ok) => { if (ok) connectLiveStreams(feedSeq); }));
+    document.getElementById("auto-stream").addEventListener("change", () => connectLiveStreams(feedSeq));
+    document.getElementById("refresh").addEventListener("click", () => loadStaticPanels().then((ok) => { if (ok) connectLiveStreams(feedSeq); }));
 
-    loadStaticPanels().then(connectLiveStreams);
+    loadStaticPanels().then((ok) => { if (ok) connectLiveStreams(feedSeq); });
   </script>
 </body>
 </html>
