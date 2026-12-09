@@ -7,6 +7,7 @@ from email.utils import parsedate_to_datetime
 import json
 from pathlib import Path
 import time
+from typing import Any
 import xml.etree.ElementTree as ET
 
 import httpx
@@ -21,24 +22,30 @@ logger = get_logger(__name__)
 _RSS_FEEDS: tuple[tuple[str, str], ...] = (
     ("CoinDesk", "https://www.coindesk.com/arc/outboundfeeds/rss/"),
     ("CoinTelegraph", "https://cointelegraph.com/rss"),
-    ("Yahoo Finance", "https://feeds.finance.yahoo.com/rss/2.0/headline?s=SPY&region=US&lang=en-US"),
+    ("Yahoo SPY", "https://feeds.finance.yahoo.com/rss/2.0/headline?s=SPY&region=US&lang=en-US"),
+    ("Yahoo QQQ", "https://feeds.finance.yahoo.com/rss/2.0/headline?s=QQQ&region=US&lang=en-US"),
+    ("CafeF VN", "https://cafef.vn/thi-truong-chung-khoan.rss"),
+    ("Vietstock VN", "https://vietstock.vn/830/chung-khoan/co-phieu.rss"),
 )
 
 _POS_WORDS = {
     "surge", "rally", "gain", "gains", "bullish", "inflow", "inflows", "approval",
     "approved", "adopt", "adoption", "growth", "rebound", "breakout", "record",
     "cooling", "dovish", "easing", "support", "upgrade", "strong",
+    "tăng", "bứt", "khởi", "tích", "mua", "hồi", "lạc", "vượt",
 }
 _NEG_WORDS = {
     "crash", "drop", "plunge", "selloff", "sell-off", "bearish", "outflow", "outflows",
     "hack", "exploit", "bankruptcy", "lawsuit", "sec", "ban", "tariff", "tariffs",
     "hawkish", "hike", "inflation", "recession", "liquidation", "liquidations", "fear",
     "warning", "slump", "default", "volatility", "uncertainty",
+    "giảm", "sập", "bán", "ròng", "thủng", "rủi", "lo", "lạm", "lỗ",
 }
 _EVENT_RISK_WORDS = {
     "fomc", "fed", "cpi", "ppi", "nfp", "payroll", "rate", "rates", "sec", "etf",
     "tariff", "tariffs", "liquidation", "liquidations", "hack", "exploit", "halving",
     "expiry", "options", "geopolitical", "inflation", "earnings", "treasury",
+    "lãi", "suất", "tỷ", "giá", "vnindex", "fpt", "fed", "nhnn",
 }
 
 
@@ -74,6 +81,7 @@ def _seed_documents(now_utc: pd.Timestamp) -> list[NewsDocument]:
         ("Crypto derivatives open interest rises as intraday volatility compresses near EMA20", "ChronoRisk Crypto Desk", "https://www.coindesk.com", now_utc - pd.Timedelta(hours=4)),
         ("S&P 500 SPY traders watch Treasury yields and FOMC liquidity signals", "ChronoRisk Equities Desk", "https://finance.yahoo.com", now_utc - pd.Timedelta(hours=6)),
         ("Options expiry and leveraged liquidation clusters elevate short-term BTC tail risk", "ChronoRisk Derivatives Watch", "https://cointelegraph.com", now_utc - pd.Timedelta(hours=8)),
+        ("FPT and VN-Index liquidity shifts as foreign investors monitor exchange rate and macro policy", "ChronoRisk VN Desk", "https://cafef.vn", now_utc - pd.Timedelta(hours=5)),
     ]
     docs: list[NewsDocument] = []
     for title, source, url, ts in samples:
@@ -105,11 +113,27 @@ class NewsRAGStore:
         self.enable_network = enable_network
         self._docs: list[NewsDocument] = []
         self._last_refresh: float = 0.0
+        self._vectorizer: TfidfVectorizer | None = None
+        self._doc_matrix: Any = None
+
+    def _rebuild_index(self) -> None:
+        if not self._docs:
+            self._vectorizer = None
+            self._doc_matrix = None
+            return
+        try:
+            vec = TfidfVectorizer(ngram_range=(1, 2))
+            self._doc_matrix = vec.fit_transform([d.title for d in self._docs])
+            self._vectorizer = vec
+        except ValueError:
+            self._vectorizer = None
+            self._doc_matrix = None
 
     def add_documents(self, docs: list[NewsDocument]) -> None:
-        """Append or replace in-memory news documents (useful for deterministic testing)."""
+        """Append or replace in-memory news documents and precompute TF-IDF index."""
         self._docs = list(docs)
         self._last_refresh = time.monotonic()
+        self._rebuild_index()
 
     def _parse_rss(self, source: str, xml_text: str) -> list[NewsDocument]:
         docs: list[NewsDocument] = []
@@ -216,6 +240,7 @@ class NewsRAGStore:
             self._docs = disk_docs if disk_docs else _seed_documents(pd.Timestamp.now(tz="UTC"))
 
         self._last_refresh = now_mono
+        self._rebuild_index()
         return self._docs
 
     def retrieve(
@@ -225,40 +250,45 @@ class NewsRAGStore:
         as_of_utc: pd.Timestamp | None = None,
         top_k: int = 3,
     ) -> list[NewsDocument]:
-        """Retrieve Top-K causal headlines published at or before ``as_of_utc``."""
+        """Retrieve Top-K causal headlines published at or before ``as_of_utc`` using cached TF-IDF."""
         corpus = self.refresh()
         if as_of_utc is not None:
             cutoff = pd.Timestamp(as_of_utc)
             cutoff = cutoff.tz_localize("UTC") if cutoff.tzinfo is None else cutoff.tz_convert("UTC")
-            eligible = [d for d in corpus if d.published_utc <= cutoff]
+            eligible_idx = [i for i, d in enumerate(corpus) if d.published_utc <= cutoff]
         else:
-            eligible = list(corpus)
+            eligible_idx = list(range(len(corpus)))
 
-        if not eligible:
+        if not eligible_idx:
             return []
 
         sym_clean = symbol.upper().replace("/", " ").replace("-", " ")
         full_query = f"{sym_clean} {query}".strip()
 
-        titles = [d.title for d in eligible]
-        vec = TfidfVectorizer(stop_words="english", ngram_range=(1, 2))
-        try:
-            tfidf = vec.fit_transform(titles + [full_query])
-            doc_vecs = tfidf[:-1]
-            q_vec = tfidf[-1]
-            sims = (doc_vecs @ q_vec.T).toarray().ravel()
-        except ValueError:
-            sims = np.zeros(len(eligible), dtype=np.float64)
+        if self._vectorizer is not None and self._doc_matrix is not None:
+            q_vec = self._vectorizer.transform([full_query])
+            sims = (self._doc_matrix[eligible_idx] @ q_vec.T).toarray().ravel()
+        else:
+            sims = np.zeros(len(eligible_idx), dtype=np.float64)
 
         sym_tokens = [tok.lower() for tok in sym_clean.split() if len(tok) >= 3]
         if "BTC" in sym_clean:
             sym_tokens.extend(["bitcoin", "crypto"])
+        elif "ETH" in sym_clean:
+            sym_tokens.extend(["ethereum", "crypto"])
+        elif "SOL" in sym_clean:
+            sym_tokens.extend(["solana", "crypto"])
+        elif "QQQ" in sym_clean:
+            sym_tokens.extend(["nasdaq", "tech"])
+        elif "FPT" in sym_clean:
+            sym_tokens.extend(["fpt", "vietnam", "vnindex", "vn-index"])
 
         scored: list[NewsDocument] = []
-        for idx, doc in enumerate(eligible):
+        for pos, orig_i in enumerate(eligible_idx):
+            doc = corpus[orig_i]
             lower_title = doc.title.lower()
             boost = 0.25 if any(tok in lower_title for tok in sym_tokens) else 0.0
-            rel = round(float(sims[idx]) + boost, 4)
+            rel = round(float(sims[pos]) + boost, 4)
             scored.append(
                 NewsDocument(
                     title=doc.title,

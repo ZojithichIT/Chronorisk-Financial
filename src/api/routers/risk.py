@@ -154,7 +154,7 @@ def get_rag_analogs(
     feat_df = build_features(raw_df).dropna().reset_index(drop=True)
     if len(feat_df) < 65:
         raise HTTPException(status_code=422, detail=f"Insufficient bars for RAG analogs on {resolved_symbol}.")
-    analogs = find_top_historical_analogs(feat_df, horizon=1, top_k=top_k)
+    analogs = find_top_historical_analogs(feat_df, horizon=1, top_k=top_k, cache_key=(resolved_symbol, timeframe))
     return RAGAnalogsResponse(
         symbol=resolved_symbol,
         timeframe=timeframe,
@@ -194,7 +194,7 @@ def get_rag_explain(
 
     raw_df = load_from_parquet(resolved_symbol, timeframe, raw_dir=service.raw_dir)
     feat_df = build_features(raw_df).dropna().reset_index(drop=True)
-    analogs = find_top_historical_analogs(feat_df, horizon=1, top_k=top_k)
+    analogs = find_top_historical_analogs(feat_df, horizon=1, top_k=top_k, cache_key=(resolved_symbol, timeframe))
 
     store = _get_news_store(request)
     query = f"volatility risk {val_report.rsi_regime} macro inflation"
@@ -289,7 +289,7 @@ def get_rag_analogs(
     feat_df = build_features(raw_df).dropna().reset_index(drop=True)
     if len(feat_df) < 65:
         raise HTTPException(status_code=422, detail=f"Insufficient bars for RAG analogs on {resolved_symbol}.")
-    analogs = find_top_historical_analogs(feat_df, horizon=1, top_k=top_k)
+    analogs = find_top_historical_analogs(feat_df, horizon=1, top_k=top_k, cache_key=(resolved_symbol, timeframe))
     return RAGAnalogsResponse(
         symbol=resolved_symbol,
         timeframe=timeframe,
@@ -329,7 +329,7 @@ def get_rag_explain(
 
     raw_df = load_from_parquet(resolved_symbol, timeframe, raw_dir=service.raw_dir)
     feat_df = build_features(raw_df).dropna().reset_index(drop=True)
-    analogs = find_top_historical_analogs(feat_df, horizon=1, top_k=top_k)
+    analogs = find_top_historical_analogs(feat_df, horizon=1, top_k=top_k, cache_key=(resolved_symbol, timeframe))
 
     store = _get_news_store(request)
     query = f"volatility risk {val_report.rsi_regime} macro inflation"
@@ -418,7 +418,7 @@ def get_rag_analogs(
     feat_df = build_features(raw_df).dropna().reset_index(drop=True)
     if len(feat_df) < 65:
         raise HTTPException(status_code=422, detail=f"Insufficient bars for RAG analogs on {resolved_symbol}.")
-    analogs = find_top_historical_analogs(feat_df, horizon=1, top_k=top_k)
+    analogs = find_top_historical_analogs(feat_df, horizon=1, top_k=top_k, cache_key=(resolved_symbol, timeframe))
     return RAGAnalogsResponse(
         symbol=resolved_symbol,
         timeframe=timeframe,
@@ -458,7 +458,7 @@ def get_rag_explain(
 
     raw_df = load_from_parquet(resolved_symbol, timeframe, raw_dir=service.raw_dir)
     feat_df = build_features(raw_df).dropna().reset_index(drop=True)
-    analogs = find_top_historical_analogs(feat_df, horizon=1, top_k=top_k)
+    analogs = find_top_historical_analogs(feat_df, horizon=1, top_k=top_k, cache_key=(resolved_symbol, timeframe))
 
     store = _get_news_store(request)
     query = f"volatility risk {val_report.rsi_regime} macro inflation"
@@ -549,7 +549,7 @@ def get_rag_analogs(
     feat_df = build_features(raw_df).dropna().reset_index(drop=True)
     if len(feat_df) < 65:
         raise HTTPException(status_code=422, detail=f"Insufficient bars for RAG analogs on {resolved_symbol}.")
-    analogs = find_top_historical_analogs(feat_df, horizon=1, top_k=top_k)
+    analogs = find_top_historical_analogs(feat_df, horizon=1, top_k=top_k, cache_key=(resolved_symbol, timeframe))
     return RAGAnalogsResponse(
         symbol=resolved_symbol,
         timeframe=timeframe,
@@ -589,7 +589,7 @@ def get_rag_explain(
 
     raw_df = load_from_parquet(resolved_symbol, timeframe, raw_dir=service.raw_dir)
     feat_df = build_features(raw_df).dropna().reset_index(drop=True)
-    analogs = find_top_historical_analogs(feat_df, horizon=1, top_k=top_k)
+    analogs = find_top_historical_analogs(feat_df, horizon=1, top_k=top_k, cache_key=(resolved_symbol, timeframe))
 
     store = _get_news_store(request)
     query = f"volatility risk {val_report.rsi_regime} macro inflation"
@@ -737,7 +737,7 @@ def get_rag_analogs(
     feat_df = build_features(raw_df).dropna().reset_index(drop=True)
     if len(feat_df) < 65:
         raise HTTPException(status_code=422, detail=f"Insufficient bars for RAG analogs on {resolved_symbol}.")
-    analogs = find_top_historical_analogs(feat_df, horizon=1, top_k=top_k)
+    analogs = find_top_historical_analogs(feat_df, horizon=1, top_k=top_k, cache_key=(resolved_symbol, timeframe))
     return RAGAnalogsResponse(
         symbol=resolved_symbol,
         timeframe=timeframe,
@@ -777,7 +777,7 @@ def get_rag_explain(
 
     raw_df = load_from_parquet(resolved_symbol, timeframe, raw_dir=service.raw_dir)
     feat_df = build_features(raw_df).dropna().reset_index(drop=True)
-    analogs = find_top_historical_analogs(feat_df, horizon=1, top_k=top_k)
+    analogs = find_top_historical_analogs(feat_df, horizon=1, top_k=top_k, cache_key=(resolved_symbol, timeframe))
 
     store = _get_news_store(request)
     query = f"volatility risk {val_report.rsi_regime} macro inflation"
