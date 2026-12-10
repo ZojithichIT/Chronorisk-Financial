@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.stats import chi2, norm
+from scipy.stats import chi2, kurtosis, norm, t as student_t
 
 _EPS = 1e-12
 
@@ -226,3 +226,100 @@ def compute_sortino_ratio(
     if downside_dev <= _EPS:
         return 0.0
     return float((np.mean(excess) / downside_dev) * np.sqrt(annualization_factor))
+
+
+@dataclass(frozen=True)
+class ChristoffersenResult:
+    """Result of Christoffersen Independence Test for clustered VaR breaches."""
+
+    n00: int
+    n01: int
+    n10: int
+    n11: int
+    lr_ind: float
+    p_value: float
+    passed: bool
+
+
+def estimate_student_t_df(
+    returns: np.ndarray,
+    min_df: float = 3.5,
+    max_df: float = 30.0,
+) -> float:
+    """Estimate Student-t degrees of freedom from excess kurtosis (fat-tail calibration)."""
+    r = np.asarray(returns, dtype=np.float64)
+    r = r[np.isfinite(r)]
+    if len(r) < 10:
+        return max_df
+    ex_kurt = float(kurtosis(r, fisher=True, bias=False))
+    if not np.isfinite(ex_kurt):
+        return max_df
+    df = 4.0 + 6.0 / max(ex_kurt, 0.2)
+    return float(np.clip(df, min_df, max_df))
+
+
+def compute_student_t_var(
+    mu_pred: np.ndarray,
+    sigma_pred: np.ndarray,
+    df: float = 5.0,
+    alpha: float = 0.95,
+) -> np.ndarray:
+    """Compute variance-normalized Student-t VaR (positive loss fraction)."""
+    mu = np.asarray(mu_pred, dtype=np.float64)
+    sigma = np.asarray(sigma_pred, dtype=np.float64)
+    eff_df = max(float(df), 2.5)
+    scale_norm = float(np.sqrt((eff_df - 2.0) / eff_df))
+    z_t = abs(float(student_t.ppf(1.0 - alpha, df=eff_df))) * scale_norm
+    return np.maximum(-(mu - z_t * sigma), _EPS)
+
+
+def christoffersen_independence_test(
+    realized_returns: np.ndarray,
+    var_forecast: np.ndarray,
+    significance: float = 0.05,
+) -> ChristoffersenResult:
+    """Test whether VaR breaches occur independently over time (no volatility clustering)."""
+    ret = np.asarray(realized_returns, dtype=np.float64)
+    var = np.asarray(var_forecast, dtype=np.float64)
+    if len(ret) < 2:
+        return ChristoffersenResult(0, 0, 0, 0, 0.0, 1.0, True)
+
+    hits = (ret < -var).astype(np.int64)
+    prev_h, curr_h = hits[:-1], hits[1:]
+    n00 = int(np.sum((prev_h == 0) & (curr_h == 0)))
+    n01 = int(np.sum((prev_h == 0) & (curr_h == 1)))
+    n10 = int(np.sum((prev_h == 1) & (curr_h == 0)))
+    n11 = int(np.sum((prev_h == 1) & (curr_h == 1)))
+
+    total = n00 + n01 + n10 + n11
+    if total == 0 or (n01 + n11) == 0 or (n00 + n10) == 0:
+        return ChristoffersenResult(n00, n01, n10, n11, 0.0, 1.0, True)
+
+    def _safe_ll(k: int, n: int, p: float) -> float:
+        if n <= 0:
+            return 0.0
+        ll = 0.0
+        if k > 0:
+            ll += k * float(np.log(max(p, _EPS)))
+        if n - k > 0:
+            ll += (n - k) * float(np.log(max(1.0 - p, _EPS)))
+        return ll
+
+    pi_all = (n01 + n11) / total
+    pi0 = n01 / max(n00 + n01, 1)
+    pi1 = n11 / max(n10 + n11, 1)
+
+    log_l0 = _safe_ll(n01 + n11, total, pi_all)
+    log_l1 = _safe_ll(n01, n00 + n01, pi0) + _safe_ll(n11, n10 + n11, pi1)
+
+    lr_ind = float(max(0.0, -2.0 * (log_l0 - log_l1)))
+    p_val = float(1.0 - chi2.cdf(lr_ind, df=1))
+    return ChristoffersenResult(
+        n00=n00,
+        n01=n01,
+        n10=n10,
+        n11=n11,
+        lr_ind=lr_ind,
+        p_value=p_val,
+        passed=bool(p_val >= significance),
+    )
