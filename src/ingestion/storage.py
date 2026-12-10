@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
+import re
+import threading
+import time
+import uuid
 
 import pandas as pd
 from sqlalchemy import create_engine, text
@@ -15,6 +18,18 @@ from src.utils.logging import get_logger
 logger = get_logger(__name__)
 
 _VALID_TABLE_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_LOCK_GUARD = threading.Lock()
+_PATH_LOCKS: dict[Path, threading.RLock] = {}
+
+
+def _get_path_lock(path: Path) -> threading.RLock:
+    resolved = path.resolve()
+    with _LOCK_GUARD:
+        lock = _PATH_LOCKS.get(resolved)
+        if lock is None:
+            lock = threading.RLock()
+            _PATH_LOCKS[resolved] = lock
+        return lock
 
 
 def symbol_to_filename(symbol: str, timeframe: str) -> str:
@@ -53,7 +68,8 @@ def load_from_parquet(
     if not path.exists():
         return empty_ohlcv_dataframe()
 
-    df = pd.read_parquet(path)
+    with _get_path_lock(path):
+        df = pd.read_parquet(path)
     return normalize_ohlcv(df, symbol=symbol)
 
 
@@ -90,16 +106,25 @@ def save_to_parquet(
     target_path.parent.mkdir(parents=True, exist_ok=True)
 
     incoming = normalize_ohlcv(df, symbol=symbol)
-    if target_path.exists():
-        existing = load_from_parquet(symbol, timeframe, raw_dir=raw_dir)
-        combined = pd.concat([existing, incoming], ignore_index=True)
-    else:
-        combined = incoming
+    with _get_path_lock(target_path):
+        if target_path.exists():
+            existing = load_from_parquet(symbol, timeframe, raw_dir=raw_dir)
+            combined = pd.concat([existing, incoming], ignore_index=True)
+        else:
+            combined = incoming
 
-    deduped = normalize_ohlcv(combined, symbol=symbol)
-    tmp_path = target_path.with_suffix(".parquet.tmp")
-    deduped.to_parquet(tmp_path, index=False)
-    tmp_path.replace(target_path)
+        deduped = normalize_ohlcv(combined, symbol=symbol)
+        tmp_path = target_path.with_name(f"{target_path.name}.{uuid.uuid4().hex[:8]}.tmp")
+        deduped.to_parquet(tmp_path, index=False)
+        for attempt in range(5):
+            try:
+                tmp_path.replace(target_path)
+                break
+            except PermissionError:
+                if attempt == 4:
+                    tmp_path.unlink(missing_ok=True)
+                    raise
+                time.sleep(0.05)
 
     logger.info("Saved %d total bar(s) to %s.", len(deduped), target_path)
     return target_path

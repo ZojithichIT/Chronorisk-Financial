@@ -129,6 +129,7 @@ class LiveMarketFeed:
                 limit=1000,
             )
             fetched_frames: list[pd.DataFrame] = []
+            had_error = False
             for start_ts, end_ts in ranges:
                 try:
                     df_gap = fetcher.fetch_ohlcv(
@@ -142,13 +143,14 @@ class LiveMarketFeed:
                     logger.debug("Exchange mock does not support paginated backfill; skipping.")
                     return 0
                 except Exception as exc:
+                    had_error = True
                     logger.warning("Gap backfill failed for %s (%s) [%s -> %s]: %s", symbol, timeframe, start_ts, end_ts, exc)
                     continue
                 if not df_gap.empty:
                     fetched_frames.append(df_gap)
 
             if not fetched_frames:
-                return 0
+                return -1 if had_error else 0
 
             merged = pd.concat(fetched_frames, ignore_index=True)
             save_to_parquet(merged, symbol=symbol, timeframe=timeframe, raw_dir=target_raw_dir)
@@ -178,8 +180,9 @@ class LiveMarketFeed:
                     last_saved is not None and (now_utc.floor(bar_delta) - last_saved) > 2 * bar_delta
                 )
                 if needs_backfill:
-                    self.backfill_gaps(symbol=symbol, timeframe=timeframe, raw_dir=target_raw_dir)
-                    self._internal_gap_checked.add(key)
+                    bf_res = self.backfill_gaps(symbol=symbol, timeframe=timeframe, raw_dir=target_raw_dir)
+                    if bf_res >= 0:
+                        self._internal_gap_checked.add(key)
 
                 exchange = self._get_exchange()
                 rows = exchange.fetch_ohlcv(symbol, timeframe=timeframe, limit=5)
