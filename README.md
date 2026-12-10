@@ -4,11 +4,12 @@
 
 ### Multi-Asset Volatility Forecasting & Real-Time Risk Management Engine
 
+[![CI](https://github.com/ZojithichIT/Chronorisk-Financial/actions/workflows/ci.yml/badge.svg)](https://github.com/ZojithichIT/Chronorisk-Financial/actions/workflows/ci.yml)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-Live%20Risk%20Desk-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![PyTorch](https://img.shields.io/badge/PyTorch-LSTM-EE4C2C?style=flat-square&logo=pytorch&logoColor=white)](https://pytorch.org/)
 [![LightGBM](https://img.shields.io/badge/LightGBM-Volatility%20Model-2E7D32?style=flat-square)](https://lightgbm.readthedocs.io/)
-[![Tests](https://img.shields.io/badge/pytest-24%2F24%20passed-2EA44F?style=flat-square&logo=pytest&logoColor=white)](tests/)
+[![Tests](https://img.shields.io/badge/pytest-30%2F30%20passed-2EA44F?style=flat-square&logo=pytest&logoColor=white)](tests/)
 [![Docker](https://img.shields.io/badge/Docker-Compose%20Ready-2496ED?style=flat-square&logo=docker&logoColor=white)](docker-compose.yml)
 
 [Overview](#overview) · [Architecture](#system-architecture) · [Benchmarks](#walk-forward-benchmark-results) · [API](#fastapi-endpoints--live-risk-desk) · [Quickstart](#quickstart) · [Structure](#project-structure)
@@ -25,15 +26,23 @@
 
 | Dimension | Verified Result |
 | :--- | :--- |
-| **Model Suite** | **5 Models** (`rolling`, `ewma`, `garch`, `lightgbm`, `lstm`) |
-| **Intraday Dataset** | **5,892 Supervised Bars** (`BTC/USDT 15m, h=1`) |
-| **Stationarity Check** | **ADF p = 5.903e-24** on log-returns |
+| **Asset Coverage** | **6 Multi-Asset Feeds** (`BTC/USDT`, `ETH/USDT`, `SOL/USDT`, `SPY`, `QQQ`, `FPT`) |
+| **Model Suite** | **5 Models** (`rolling`, `ewma`, `garch`, `lightgbm`, `lstm`) + **35 Artifacts** |
+| **Portfolio & Tail Risk** | **EWMA Covariance**, **Student-t VaR**, **Christoffersen Test** & **3 Stress Scenarios** |
 | **Best Volatility Loss** | **QLIKE = 1.8851** & **RMSE = 0.00280** (`LightGBM + RAG`) |
 | **Best VaR Calibration** | **Kupiec p = 0.846** (`LightGBM + RAG`, `5.07%` Breach) & **p = 0.738** (`LSTM + RAG`) |
-| **Automated Test Suite** | **24/24 `pytest` Passed** (unit, leakage, RAG & API checks) |
+| **Automated CI & Tests** | **GitHub Actions CI** · **30/30 `pytest` Passed** (leakage, RAG, portfolio & drift) |
 
 > [!NOTE]
-> **Leakage-Free Design:** All features (`EMA20`, `RSI14`, lagged realized volatility) are strictly causal, stationarity is verified via Augmented Dickey-Fuller (`ADF`), and cross-validation uses **purged walk-forward splits** so no future bar ever leaks into training or scaling.
+> **Leakage-Free Design:** All features (`EMA20`, `RSI14`, lagged realized volatility, causal Pattern RAG) are strictly causal, stationarity is verified via Augmented Dickey-Fuller (`ADF`), and cross-validation uses **purged walk-forward splits** so no future bar ever leaks into training or scaling.
+
+---
+
+## Live Risk Desk Showcase
+
+| Live Candlestick Desk, 95% Envelope & RAG Copilot | Multi-Asset Portfolio VaR, Correlation & Stress Test |
+| :---: | :---: |
+| ![Live Risk Desk](docs/images/dashboard_live.png) | ![Portfolio & Stress Test](docs/images/dashboard_portfolio.png) |
 
 ---
 
@@ -137,6 +146,8 @@ Interactive OpenAPI / Swagger documentation is available at `http://127.0.0.1:80
 | `GET` | `/api/v1/stream/{symbol}` | `timeframe`, `model`, `capital_usd`, `interval_sec` | Real-time **Server-Sent Events (SSE)** stream |
 | `GET` | `/api/v1/rag/analogs/{symbol}` | `timeframe`, `top_k` | Top-K strictly past historical market regime analogs (RAG A) |
 | `GET` | `/api/v1/rag/explain/{symbol}` | `timeframe`, `model`, `capital_usd`, `top_k` | Grounded Risk Copilot briefing combining quant + analogs + RSS news (RAG A+B) |
+| `GET/POST` | `/api/v1/portfolio/risk` | `preset`, `capital_usd` / custom `weights` | Multi-asset EWMA Portfolio VaR, correlation matrix & stress tests |
+| `GET` | `/api/v1/monitoring/drift/{symbol}` | `timeframe`, `model`, `limit` | Calibration (Kupiec/Christoffersen) & volatility-shift drift monitor |
 
 <details>
 <summary>Sample API Requests (<code>curl</code>)</summary>
@@ -201,7 +212,7 @@ uvicorn src.api.main:app --host 127.0.0.1 --port 8000
 # Run via Docker Compose
 docker compose up --build
 
-# Run unit, leakage, RAG & API tests (24 passed)
+# Run unit, leakage, RAG, portfolio & drift tests (30 passed)
 pytest -v
 ```
 
@@ -238,7 +249,9 @@ Chronorisk-Financial/
 │   │   └── lstm_model.py                         # PyTorch LSTM sequence forecaster
 │   ├── evaluation/
 │   │   ├── splitter.py                           # Purged walk-forward time-series splitter
-│   │   ├── risk_metrics.py                       # RMSE, MAE, QLIKE, VaR, CVaR, Kupiec POF
+│   │   ├── risk_metrics.py                       # RMSE, MAE, QLIKE, Student-t VaR, Kupiec & Christoffersen
+│   │   ├── portfolio_risk.py                     # Multi-asset EWMA covariance & stress-test engine
+│   │   ├── drift_monitor.py                      # Calibration & volatility-regime drift monitor
 │   │   ├── backtest.py                           # Volatility-targeted strategy backtester
 │   │   ├── run_walk_forward.py                   # CLI walk-forward benchmark runner
 │   │   └── predict_report.py                     # CLI capital & VaR report generator
@@ -259,7 +272,10 @@ Chronorisk-Financial/
 │   └── 02_walk_forward_benchmark_and_var.ipynb   # Walk-forward & VaR notebook
 ├── docs/
 │   ├── DECISIONS.md                              # Architecture & modeling decision records
-│   └── benchmark_results.md                      # Walk-forward benchmark report
+│   ├── ROADMAP.md                                # 3-milestone development roadmap
+│   ├── benchmark_results.md                      # Walk-forward benchmark report
+│   └── images/                                   # Live dashboard & portfolio screenshots
+├── .github/workflows/ci.yml                      # Automated GitHub Actions CI pipeline
 ├── artifacts/                                    # Trained .joblib model artifacts
 ├── data/                                         # Raw & processed Parquet/CSV datasets
 ├── tests/                                        # Unit, leakage & API verification suite
