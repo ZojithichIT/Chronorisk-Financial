@@ -847,6 +847,13 @@
         </div>
 
         <div id="ws-pane-validation" hidden>
+          <div id="drift-banner" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:8px;background:var(--bg-deep);border:1px solid var(--hairline);margin-bottom:10px;">
+            <div style="display:flex;align-items:center;gap:10px;">
+              <span id="drift-badge" style="padding:3px 9px;border-radius:999px;font-size:11px;font-weight:600;border:1px solid var(--hairline-strong);color:var(--positive);">HEALTHY</span>
+              <span id="drift-reason" style="font-size:12px;color:var(--text-secondary);">Checking drift metrics...</span>
+            </div>
+            <span id="drift-vol-ratio" class="mono-meta">Vol shift: —</span>
+          </div>
           <div style="margin-bottom:8px;">
             <span class="mono-meta">Last 240 closed bars · Target VaR95 breach ~5.0% · Kupiec p &ge; 0.05 = PASS</span>
           </div>
@@ -1199,6 +1206,20 @@
         fetch(`/api/v1/rag/explain/${activeSymbol}?timeframe=${activeTimeframe}&model=${model}&capital_usd=${capital}&top_k=3`, { signal })
           .then((r) => (r.ok ? r.json() : null))
           .then((rag) => { if (seq === feedSeq) applyRagUI(rag); })
+          .catch(() => {});
+
+        fetch(`/api/v1/monitoring/drift/${activeSymbol}?timeframe=${activeTimeframe}&model=${model}&limit=240`, { signal })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((drift) => {
+            if (seq !== feedSeq || !drift) return;
+            const badge = document.getElementById("drift-badge");
+            badge.textContent = drift.status;
+            const dCol = drift.status === "HEALTHY" ? "var(--positive)" : (drift.status === "WATCH" ? "var(--amber)" : "var(--negative)");
+            badge.style.color = dCol;
+            badge.style.borderColor = dCol;
+            document.getElementById("drift-reason").textContent = drift.recommendation;
+            document.getElementById("drift-vol-ratio").textContent = `30/240 Vol Shift: ${drift.vol_shift_ratio.toFixed(2)}x`;
+          })
           .catch(() => {});
 
         return true;

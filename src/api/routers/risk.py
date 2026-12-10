@@ -12,6 +12,7 @@ from fastapi.responses import HTMLResponse, StreamingResponse
 
 from src.api.schemas.risk import (
     AllModelsForecastResponse,
+    DriftReportResponse,
     ForecastResponse,
     HealthResponse,
     HistoricalAnalogItem,
@@ -35,6 +36,7 @@ from src.api.services.risk_service import (
     _normalize_api_symbol,
 )
 from src.config import get_settings
+from src.evaluation.drift_monitor import assess_model_drift
 from src.evaluation.portfolio_risk import PORTFOLIO_PRESETS, PortfolioRiskSummary, compute_portfolio_risk
 from src.features.engineering import build_features
 from src.ingestion.storage import load_from_parquet
@@ -302,6 +304,50 @@ def get_portfolio_risk_preset(
     return _to_portfolio_response(summary)
 
 
+@router.get("/api/v1/monitoring/drift/{symbol}", response_model=DriftReportResponse, tags=["monitoring"])
+def get_model_drift(
+    symbol: str,
+    request: Request,
+    timeframe: str = Query(default="15m"),
+    model: str = Query(default="garch"),
+    limit: int = Query(default=240, ge=40, le=1000),
+) -> DriftReportResponse:
+    """Evaluate Kupiec/Christoffersen calibration drift and 30-bar vs 240-bar volatility shift."""
+    service = _get_service(request)
+    resolved_symbol = _normalize_api_symbol(symbol)
+    try:
+        val_report = service.get_validation_report(symbol=resolved_symbol, timeframe=timeframe, limit=limit)
+        series = service.get_recent_series(symbol=resolved_symbol, timeframe=timeframe, model_name=model, limit=limit)
+    except SymbolNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except InsufficientHistoryError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    target_item = next((m for m in val_report.models if m.model == model), None)
+    if target_item is None:
+        raise HTTPException(status_code=404, detail=f"Model {model!r} not found for {resolved_symbol} ({timeframe}).")
+
+    recent_rets = np.array([p.realized_return_pct / 100.0 for p in series.points], dtype=np.float64)
+    assessment = assess_model_drift(
+        symbol=resolved_symbol,
+        timeframe=timeframe,
+        model_item=target_item,
+        recent_returns=recent_rets,
+    )
+    return DriftReportResponse(
+        symbol=assessment.symbol,
+        timeframe=assessment.timeframe,
+        model=assessment.model,
+        status=assessment.status,
+        vol_shift_ratio=assessment.vol_shift_ratio,
+        kupiec_p_value=assessment.kupiec_p_value,
+        christoffersen_p_value=assessment.christoffersen_p_value,
+        qlike_vol=assessment.qlike_vol,
+        alerts=assessment.alerts,
+        recommendation=assessment.recommendation,
+    )
+
+
 @router.post("/api/v1/portfolio/risk", response_model=PortfolioRiskResponse, tags=["portfolio"])
 def post_portfolio_risk_custom(
     payload: PortfolioRiskRequest,
@@ -318,6 +364,50 @@ def post_portfolio_risk_custom(
     except (FileNotFoundError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return _to_portfolio_response(summary)
+
+
+@router.get("/api/v1/monitoring/drift/{symbol}", response_model=DriftReportResponse, tags=["monitoring"])
+def get_model_drift(
+    symbol: str,
+    request: Request,
+    timeframe: str = Query(default="15m"),
+    model: str = Query(default="garch"),
+    limit: int = Query(default=240, ge=40, le=1000),
+) -> DriftReportResponse:
+    """Evaluate Kupiec/Christoffersen calibration drift and 30-bar vs 240-bar volatility shift."""
+    service = _get_service(request)
+    resolved_symbol = _normalize_api_symbol(symbol)
+    try:
+        val_report = service.get_validation_report(symbol=resolved_symbol, timeframe=timeframe, limit=limit)
+        series = service.get_recent_series(symbol=resolved_symbol, timeframe=timeframe, model_name=model, limit=limit)
+    except SymbolNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except InsufficientHistoryError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    target_item = next((m for m in val_report.models if m.model == model), None)
+    if target_item is None:
+        raise HTTPException(status_code=404, detail=f"Model {model!r} not found for {resolved_symbol} ({timeframe}).")
+
+    recent_rets = np.array([p.realized_return_pct / 100.0 for p in series.points], dtype=np.float64)
+    assessment = assess_model_drift(
+        symbol=resolved_symbol,
+        timeframe=timeframe,
+        model_item=target_item,
+        recent_returns=recent_rets,
+    )
+    return DriftReportResponse(
+        symbol=assessment.symbol,
+        timeframe=assessment.timeframe,
+        model=assessment.model,
+        status=assessment.status,
+        vol_shift_ratio=assessment.vol_shift_ratio,
+        kupiec_p_value=assessment.kupiec_p_value,
+        christoffersen_p_value=assessment.christoffersen_p_value,
+        qlike_vol=assessment.qlike_vol,
+        alerts=assessment.alerts,
+        recommendation=assessment.recommendation,
+    )
 
 
 @router.get("/api/v1/risk/{symbol}", response_model=RiskReportResponse, tags=["risk"])
@@ -506,6 +596,50 @@ def get_portfolio_risk_preset(
     return _to_portfolio_response(summary)
 
 
+@router.get("/api/v1/monitoring/drift/{symbol}", response_model=DriftReportResponse, tags=["monitoring"])
+def get_model_drift(
+    symbol: str,
+    request: Request,
+    timeframe: str = Query(default="15m"),
+    model: str = Query(default="garch"),
+    limit: int = Query(default=240, ge=40, le=1000),
+) -> DriftReportResponse:
+    """Evaluate Kupiec/Christoffersen calibration drift and 30-bar vs 240-bar volatility shift."""
+    service = _get_service(request)
+    resolved_symbol = _normalize_api_symbol(symbol)
+    try:
+        val_report = service.get_validation_report(symbol=resolved_symbol, timeframe=timeframe, limit=limit)
+        series = service.get_recent_series(symbol=resolved_symbol, timeframe=timeframe, model_name=model, limit=limit)
+    except SymbolNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except InsufficientHistoryError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    target_item = next((m for m in val_report.models if m.model == model), None)
+    if target_item is None:
+        raise HTTPException(status_code=404, detail=f"Model {model!r} not found for {resolved_symbol} ({timeframe}).")
+
+    recent_rets = np.array([p.realized_return_pct / 100.0 for p in series.points], dtype=np.float64)
+    assessment = assess_model_drift(
+        symbol=resolved_symbol,
+        timeframe=timeframe,
+        model_item=target_item,
+        recent_returns=recent_rets,
+    )
+    return DriftReportResponse(
+        symbol=assessment.symbol,
+        timeframe=assessment.timeframe,
+        model=assessment.model,
+        status=assessment.status,
+        vol_shift_ratio=assessment.vol_shift_ratio,
+        kupiec_p_value=assessment.kupiec_p_value,
+        christoffersen_p_value=assessment.christoffersen_p_value,
+        qlike_vol=assessment.qlike_vol,
+        alerts=assessment.alerts,
+        recommendation=assessment.recommendation,
+    )
+
+
 @router.post("/api/v1/portfolio/risk", response_model=PortfolioRiskResponse, tags=["portfolio"])
 def post_portfolio_risk_custom(
     payload: PortfolioRiskRequest,
@@ -522,6 +656,50 @@ def post_portfolio_risk_custom(
     except (FileNotFoundError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return _to_portfolio_response(summary)
+
+
+@router.get("/api/v1/monitoring/drift/{symbol}", response_model=DriftReportResponse, tags=["monitoring"])
+def get_model_drift(
+    symbol: str,
+    request: Request,
+    timeframe: str = Query(default="15m"),
+    model: str = Query(default="garch"),
+    limit: int = Query(default=240, ge=40, le=1000),
+) -> DriftReportResponse:
+    """Evaluate Kupiec/Christoffersen calibration drift and 30-bar vs 240-bar volatility shift."""
+    service = _get_service(request)
+    resolved_symbol = _normalize_api_symbol(symbol)
+    try:
+        val_report = service.get_validation_report(symbol=resolved_symbol, timeframe=timeframe, limit=limit)
+        series = service.get_recent_series(symbol=resolved_symbol, timeframe=timeframe, model_name=model, limit=limit)
+    except SymbolNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except InsufficientHistoryError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    target_item = next((m for m in val_report.models if m.model == model), None)
+    if target_item is None:
+        raise HTTPException(status_code=404, detail=f"Model {model!r} not found for {resolved_symbol} ({timeframe}).")
+
+    recent_rets = np.array([p.realized_return_pct / 100.0 for p in series.points], dtype=np.float64)
+    assessment = assess_model_drift(
+        symbol=resolved_symbol,
+        timeframe=timeframe,
+        model_item=target_item,
+        recent_returns=recent_rets,
+    )
+    return DriftReportResponse(
+        symbol=assessment.symbol,
+        timeframe=assessment.timeframe,
+        model=assessment.model,
+        status=assessment.status,
+        vol_shift_ratio=assessment.vol_shift_ratio,
+        kupiec_p_value=assessment.kupiec_p_value,
+        christoffersen_p_value=assessment.christoffersen_p_value,
+        qlike_vol=assessment.qlike_vol,
+        alerts=assessment.alerts,
+        recommendation=assessment.recommendation,
+    )
 
 
 @router.get("/api/v1/compare/{symbol}", response_model=AllModelsForecastResponse, tags=["risk"])
@@ -704,6 +882,50 @@ def get_portfolio_risk_preset(
     return _to_portfolio_response(summary)
 
 
+@router.get("/api/v1/monitoring/drift/{symbol}", response_model=DriftReportResponse, tags=["monitoring"])
+def get_model_drift(
+    symbol: str,
+    request: Request,
+    timeframe: str = Query(default="15m"),
+    model: str = Query(default="garch"),
+    limit: int = Query(default=240, ge=40, le=1000),
+) -> DriftReportResponse:
+    """Evaluate Kupiec/Christoffersen calibration drift and 30-bar vs 240-bar volatility shift."""
+    service = _get_service(request)
+    resolved_symbol = _normalize_api_symbol(symbol)
+    try:
+        val_report = service.get_validation_report(symbol=resolved_symbol, timeframe=timeframe, limit=limit)
+        series = service.get_recent_series(symbol=resolved_symbol, timeframe=timeframe, model_name=model, limit=limit)
+    except SymbolNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except InsufficientHistoryError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    target_item = next((m for m in val_report.models if m.model == model), None)
+    if target_item is None:
+        raise HTTPException(status_code=404, detail=f"Model {model!r} not found for {resolved_symbol} ({timeframe}).")
+
+    recent_rets = np.array([p.realized_return_pct / 100.0 for p in series.points], dtype=np.float64)
+    assessment = assess_model_drift(
+        symbol=resolved_symbol,
+        timeframe=timeframe,
+        model_item=target_item,
+        recent_returns=recent_rets,
+    )
+    return DriftReportResponse(
+        symbol=assessment.symbol,
+        timeframe=assessment.timeframe,
+        model=assessment.model,
+        status=assessment.status,
+        vol_shift_ratio=assessment.vol_shift_ratio,
+        kupiec_p_value=assessment.kupiec_p_value,
+        christoffersen_p_value=assessment.christoffersen_p_value,
+        qlike_vol=assessment.qlike_vol,
+        alerts=assessment.alerts,
+        recommendation=assessment.recommendation,
+    )
+
+
 @router.post("/api/v1/portfolio/risk", response_model=PortfolioRiskResponse, tags=["portfolio"])
 def post_portfolio_risk_custom(
     payload: PortfolioRiskRequest,
@@ -720,6 +942,50 @@ def post_portfolio_risk_custom(
     except (FileNotFoundError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return _to_portfolio_response(summary)
+
+
+@router.get("/api/v1/monitoring/drift/{symbol}", response_model=DriftReportResponse, tags=["monitoring"])
+def get_model_drift(
+    symbol: str,
+    request: Request,
+    timeframe: str = Query(default="15m"),
+    model: str = Query(default="garch"),
+    limit: int = Query(default=240, ge=40, le=1000),
+) -> DriftReportResponse:
+    """Evaluate Kupiec/Christoffersen calibration drift and 30-bar vs 240-bar volatility shift."""
+    service = _get_service(request)
+    resolved_symbol = _normalize_api_symbol(symbol)
+    try:
+        val_report = service.get_validation_report(symbol=resolved_symbol, timeframe=timeframe, limit=limit)
+        series = service.get_recent_series(symbol=resolved_symbol, timeframe=timeframe, model_name=model, limit=limit)
+    except SymbolNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except InsufficientHistoryError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    target_item = next((m for m in val_report.models if m.model == model), None)
+    if target_item is None:
+        raise HTTPException(status_code=404, detail=f"Model {model!r} not found for {resolved_symbol} ({timeframe}).")
+
+    recent_rets = np.array([p.realized_return_pct / 100.0 for p in series.points], dtype=np.float64)
+    assessment = assess_model_drift(
+        symbol=resolved_symbol,
+        timeframe=timeframe,
+        model_item=target_item,
+        recent_returns=recent_rets,
+    )
+    return DriftReportResponse(
+        symbol=assessment.symbol,
+        timeframe=assessment.timeframe,
+        model=assessment.model,
+        status=assessment.status,
+        vol_shift_ratio=assessment.vol_shift_ratio,
+        kupiec_p_value=assessment.kupiec_p_value,
+        christoffersen_p_value=assessment.christoffersen_p_value,
+        qlike_vol=assessment.qlike_vol,
+        alerts=assessment.alerts,
+        recommendation=assessment.recommendation,
+    )
 
 
 @router.get("/api/v1/series/{symbol}", response_model=PredictionSeriesResponse, tags=["risk"])
@@ -904,6 +1170,50 @@ def get_portfolio_risk_preset(
     return _to_portfolio_response(summary)
 
 
+@router.get("/api/v1/monitoring/drift/{symbol}", response_model=DriftReportResponse, tags=["monitoring"])
+def get_model_drift(
+    symbol: str,
+    request: Request,
+    timeframe: str = Query(default="15m"),
+    model: str = Query(default="garch"),
+    limit: int = Query(default=240, ge=40, le=1000),
+) -> DriftReportResponse:
+    """Evaluate Kupiec/Christoffersen calibration drift and 30-bar vs 240-bar volatility shift."""
+    service = _get_service(request)
+    resolved_symbol = _normalize_api_symbol(symbol)
+    try:
+        val_report = service.get_validation_report(symbol=resolved_symbol, timeframe=timeframe, limit=limit)
+        series = service.get_recent_series(symbol=resolved_symbol, timeframe=timeframe, model_name=model, limit=limit)
+    except SymbolNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except InsufficientHistoryError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    target_item = next((m for m in val_report.models if m.model == model), None)
+    if target_item is None:
+        raise HTTPException(status_code=404, detail=f"Model {model!r} not found for {resolved_symbol} ({timeframe}).")
+
+    recent_rets = np.array([p.realized_return_pct / 100.0 for p in series.points], dtype=np.float64)
+    assessment = assess_model_drift(
+        symbol=resolved_symbol,
+        timeframe=timeframe,
+        model_item=target_item,
+        recent_returns=recent_rets,
+    )
+    return DriftReportResponse(
+        symbol=assessment.symbol,
+        timeframe=assessment.timeframe,
+        model=assessment.model,
+        status=assessment.status,
+        vol_shift_ratio=assessment.vol_shift_ratio,
+        kupiec_p_value=assessment.kupiec_p_value,
+        christoffersen_p_value=assessment.christoffersen_p_value,
+        qlike_vol=assessment.qlike_vol,
+        alerts=assessment.alerts,
+        recommendation=assessment.recommendation,
+    )
+
+
 @router.post("/api/v1/portfolio/risk", response_model=PortfolioRiskResponse, tags=["portfolio"])
 def post_portfolio_risk_custom(
     payload: PortfolioRiskRequest,
@@ -920,6 +1230,50 @@ def post_portfolio_risk_custom(
     except (FileNotFoundError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return _to_portfolio_response(summary)
+
+
+@router.get("/api/v1/monitoring/drift/{symbol}", response_model=DriftReportResponse, tags=["monitoring"])
+def get_model_drift(
+    symbol: str,
+    request: Request,
+    timeframe: str = Query(default="15m"),
+    model: str = Query(default="garch"),
+    limit: int = Query(default=240, ge=40, le=1000),
+) -> DriftReportResponse:
+    """Evaluate Kupiec/Christoffersen calibration drift and 30-bar vs 240-bar volatility shift."""
+    service = _get_service(request)
+    resolved_symbol = _normalize_api_symbol(symbol)
+    try:
+        val_report = service.get_validation_report(symbol=resolved_symbol, timeframe=timeframe, limit=limit)
+        series = service.get_recent_series(symbol=resolved_symbol, timeframe=timeframe, model_name=model, limit=limit)
+    except SymbolNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except InsufficientHistoryError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    target_item = next((m for m in val_report.models if m.model == model), None)
+    if target_item is None:
+        raise HTTPException(status_code=404, detail=f"Model {model!r} not found for {resolved_symbol} ({timeframe}).")
+
+    recent_rets = np.array([p.realized_return_pct / 100.0 for p in series.points], dtype=np.float64)
+    assessment = assess_model_drift(
+        symbol=resolved_symbol,
+        timeframe=timeframe,
+        model_item=target_item,
+        recent_returns=recent_rets,
+    )
+    return DriftReportResponse(
+        symbol=assessment.symbol,
+        timeframe=assessment.timeframe,
+        model=assessment.model,
+        status=assessment.status,
+        vol_shift_ratio=assessment.vol_shift_ratio,
+        kupiec_p_value=assessment.kupiec_p_value,
+        christoffersen_p_value=assessment.christoffersen_p_value,
+        qlike_vol=assessment.qlike_vol,
+        alerts=assessment.alerts,
+        recommendation=assessment.recommendation,
+    )
 
 
 @router.get("/api/v1/live/{symbol}", response_model=LiveTickResponse, tags=["live"])
@@ -1161,6 +1515,50 @@ def get_portfolio_risk_preset(
     return _to_portfolio_response(summary)
 
 
+@router.get("/api/v1/monitoring/drift/{symbol}", response_model=DriftReportResponse, tags=["monitoring"])
+def get_model_drift(
+    symbol: str,
+    request: Request,
+    timeframe: str = Query(default="15m"),
+    model: str = Query(default="garch"),
+    limit: int = Query(default=240, ge=40, le=1000),
+) -> DriftReportResponse:
+    """Evaluate Kupiec/Christoffersen calibration drift and 30-bar vs 240-bar volatility shift."""
+    service = _get_service(request)
+    resolved_symbol = _normalize_api_symbol(symbol)
+    try:
+        val_report = service.get_validation_report(symbol=resolved_symbol, timeframe=timeframe, limit=limit)
+        series = service.get_recent_series(symbol=resolved_symbol, timeframe=timeframe, model_name=model, limit=limit)
+    except SymbolNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except InsufficientHistoryError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    target_item = next((m for m in val_report.models if m.model == model), None)
+    if target_item is None:
+        raise HTTPException(status_code=404, detail=f"Model {model!r} not found for {resolved_symbol} ({timeframe}).")
+
+    recent_rets = np.array([p.realized_return_pct / 100.0 for p in series.points], dtype=np.float64)
+    assessment = assess_model_drift(
+        symbol=resolved_symbol,
+        timeframe=timeframe,
+        model_item=target_item,
+        recent_returns=recent_rets,
+    )
+    return DriftReportResponse(
+        symbol=assessment.symbol,
+        timeframe=assessment.timeframe,
+        model=assessment.model,
+        status=assessment.status,
+        vol_shift_ratio=assessment.vol_shift_ratio,
+        kupiec_p_value=assessment.kupiec_p_value,
+        christoffersen_p_value=assessment.christoffersen_p_value,
+        qlike_vol=assessment.qlike_vol,
+        alerts=assessment.alerts,
+        recommendation=assessment.recommendation,
+    )
+
+
 @router.post("/api/v1/portfolio/risk", response_model=PortfolioRiskResponse, tags=["portfolio"])
 def post_portfolio_risk_custom(
     payload: PortfolioRiskRequest,
@@ -1177,3 +1575,47 @@ def post_portfolio_risk_custom(
     except (FileNotFoundError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return _to_portfolio_response(summary)
+
+
+@router.get("/api/v1/monitoring/drift/{symbol}", response_model=DriftReportResponse, tags=["monitoring"])
+def get_model_drift(
+    symbol: str,
+    request: Request,
+    timeframe: str = Query(default="15m"),
+    model: str = Query(default="garch"),
+    limit: int = Query(default=240, ge=40, le=1000),
+) -> DriftReportResponse:
+    """Evaluate Kupiec/Christoffersen calibration drift and 30-bar vs 240-bar volatility shift."""
+    service = _get_service(request)
+    resolved_symbol = _normalize_api_symbol(symbol)
+    try:
+        val_report = service.get_validation_report(symbol=resolved_symbol, timeframe=timeframe, limit=limit)
+        series = service.get_recent_series(symbol=resolved_symbol, timeframe=timeframe, model_name=model, limit=limit)
+    except SymbolNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except InsufficientHistoryError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    target_item = next((m for m in val_report.models if m.model == model), None)
+    if target_item is None:
+        raise HTTPException(status_code=404, detail=f"Model {model!r} not found for {resolved_symbol} ({timeframe}).")
+
+    recent_rets = np.array([p.realized_return_pct / 100.0 for p in series.points], dtype=np.float64)
+    assessment = assess_model_drift(
+        symbol=resolved_symbol,
+        timeframe=timeframe,
+        model_item=target_item,
+        recent_returns=recent_rets,
+    )
+    return DriftReportResponse(
+        symbol=assessment.symbol,
+        timeframe=assessment.timeframe,
+        model=assessment.model,
+        status=assessment.status,
+        vol_shift_ratio=assessment.vol_shift_ratio,
+        kupiec_p_value=assessment.kupiec_p_value,
+        christoffersen_p_value=assessment.christoffersen_p_value,
+        qlike_vol=assessment.qlike_vol,
+        alerts=assessment.alerts,
+        recommendation=assessment.recommendation,
+    )

@@ -260,3 +260,18 @@ class PortfolioRiskResponse(BaseModel):
     correlation_matrix: list[list[float]]
     contributions: list[PortfolioAssetContribution]
     stress_tests: list[StressScenarioItem]
+
+
+class DriftReportResponse(BaseModel):
+    """Model calibration and volatility-regime drift monitoring response."""
+
+    symbol: str
+    timeframe: str
+    model: str
+    status: str
+    vol_shift_ratio: float
+    kupiec_p_value: float
+    christoffersen_p_value: float
+    qlike_vol: float
+    alerts: list[str]
+    recommendation: str
