@@ -39,20 +39,83 @@
     }
 
     .app-shell {
-      display: grid;
-      grid-template-columns: 260px minmax(0, 1fr);
+      display: block;
       min-height: 100vh;
       max-width: 1520px;
       margin: 0 auto;
     }
 
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.58);
+      backdrop-filter: blur(2px);
+      z-index: 50;
+    }
+
     .sidebar {
+      position: fixed;
+      inset: 0 auto 0 0;
+      width: 280px;
+      max-width: 85vw;
+      z-index: 60;
       background: var(--bg-deep);
-      border-right: 1px solid var(--hairline);
-      padding: 24px 16px;
+      border-right: 1px solid var(--hairline-strong);
+      padding: 18px 14px;
       display: flex;
       flex-direction: column;
-      gap: 24px;
+      gap: 16px;
+      overflow-y: auto;
+      transform: translateX(-100%);
+      transition: transform 180ms var(--ease);
+      box-shadow: 12px 0 32px rgba(0, 0, 0, 0.45);
+    }
+
+    .sidebar.drawer-open {
+      transform: translateX(0);
+    }
+
+    .picker-btn {
+      height: 36px;
+      padding: 0 12px;
+      border-radius: 9px;
+      border: 1px solid var(--hairline-strong);
+      background: var(--bg-card);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background-color 140ms var(--ease), border-color 140ms var(--ease);
+    }
+    .picker-btn:hover { background: var(--bg-raised); border-color: rgba(237, 237, 237, 0.24); }
+
+    .search-input {
+      width: 100%;
+      height: 32px;
+      padding: 0 10px;
+      border-radius: 8px;
+      border: 1px solid var(--hairline-strong);
+      background: var(--bg-card);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 12px;
+    }
+
+    .search-input::placeholder { color: var(--text-muted); }
+
+    .ws-dot {
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--positive);
+      margin-right: 6px;
+      vertical-align: middle;
     }
 
     .brand {
@@ -208,20 +271,116 @@
     }
 
     .main {
-      padding: 24px 32px;
+      padding: 16px 24px;
       display: flex;
       flex-direction: column;
-      gap: 20px;
+      gap: 12px;
       min-width: 0;
     }
 
     .topbar {
       display: flex;
       flex-wrap: wrap;
-      align-items: flex-end;
+      align-items: center;
       justify-content: space-between;
-      gap: 16px;
+      gap: 12px;
     }
+
+    .topbar-left { display: flex; align-items: flex-start; gap: 12px; }
+
+    .icon-btn {
+      height: 34px;
+      width: 34px;
+      border-radius: 8px;
+      border: 1px solid var(--hairline-strong);
+      background: var(--bg-card);
+      color: var(--text-secondary);
+      display: inline-grid;
+      place-items: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      margin-top: 2px;
+      transition: background-color 140ms var(--ease), color 140ms var(--ease);
+    }
+    .icon-btn:hover { background: var(--bg-raised); color: var(--text-primary); }
+
+    .command-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: var(--bg-card);
+      border: 1px solid var(--hairline);
+    }
+
+    .cmd-group { display: flex; align-items: center; gap: 6px; }
+    .cmd-label { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+
+    .cmd-select,
+    .cmd-input {
+      height: 32px;
+      padding: 0 10px;
+      border-radius: 7px;
+      border: 1px solid var(--hairline-strong);
+      background: var(--bg-deep);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .cmd-input { width: 92px; }
+
+    .preset-btn {
+      height: 28px;
+      padding: 0 8px;
+      border-radius: 6px;
+      border: 1px solid var(--hairline);
+      background: var(--bg-deep);
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .preset-btn:hover { color: var(--text-primary); border-color: var(--hairline-strong); background: var(--bg-raised); }
+
+    .cmd-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+
+    .cmd-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 32px;
+      padding: 0 10px;
+      border-radius: 7px;
+      background: var(--bg-deep);
+      border: 1px solid var(--hairline);
+      font-size: 12px;
+      color: var(--text-secondary);
+      cursor: pointer;
+    }
+    .cmd-toggle input[type="checkbox"] { accent-color: var(--accent); width: 14px; height: 14px; margin: 0; }
+
+    .cmd-refresh {
+      height: 32px;
+      padding: 0 12px;
+      border-radius: 7px;
+      border: 1px solid var(--hairline-strong);
+      background: var(--bg-raised);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+    }
+    .cmd-refresh:hover { background: #2c2c30; }
+
+    .seg-btn:disabled { opacity: 0.35; cursor: not-allowed; }
 
     .page-title { margin: 0; font-size: 28px; line-height: 1.15; font-weight: 500; color: var(--text-primary); }
     .page-sub { margin-top: 4px; font-size: 13px; line-height: 20px; color: var(--text-secondary); }
@@ -267,25 +426,25 @@
     .stats-row {
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 16px;
+      gap: 10px;
     }
 
     .stat-card {
       background: var(--bg-card);
       border: 1px solid var(--hairline);
-      border-radius: 12px;
-      padding: 16px 20px;
+      border-radius: 10px;
+      padding: 10px 14px;
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 4px;
     }
 
-    .stat-label { font-size: 12px; line-height: 16px; color: var(--text-muted); }
+    .stat-label { font-size: 11px; line-height: 14px; color: var(--text-muted); }
 
     .stat-value {
       font-family: var(--font-mono);
-      font-size: 24px;
-      line-height: 1.1;
+      font-size: 19px;
+      line-height: 1.15;
       font-weight: 500;
       font-variant-numeric: tabular-nums;
       color: var(--text-primary);
@@ -295,7 +454,7 @@
     .stat-value.up { color: var(--positive); }
     .stat-value.down { color: var(--negative); }
 
-    .stat-delta { font-size: 13px; line-height: 20px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+    .stat-delta { font-size: 12px; line-height: 16px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 
     .indicator-strip {
       display: grid;
@@ -407,95 +566,74 @@
     .grade.warn { color: var(--negative); }
 
     @media (max-width: 1120px) {
-      .app-shell { grid-template-columns: 1fr; }
-      .sidebar { border-right: none; border-bottom: 1px solid var(--hairline); }
       .stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .indicator-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
 
     @media (max-width: 640px) {
-      .main { padding: 16px; }
-      .stats-row { grid-template-columns: 1fr; }
-      .indicator-strip { grid-template-columns: 1fr; }
+      .main { padding: 12px; gap: 10px; }
+      .stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .indicator-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .chart-svg { height: 240px; }
     }
   </style>
 </head>
 <body>
+  <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
   <div class="app-shell">
-    <aside class="sidebar">
-      <div class="brand">
-        <div class="brand-mark" aria-hidden="true">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M3 3v18h18" />
-            <path d="M7 14l4-4 4 3 5-6" />
-          </svg>
+    <aside id="watchlist-drawer" class="sidebar" aria-label="Watchlist menu">
+      <div class="brand" style="justify-content: space-between;">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 3v18h18" />
+              <path d="M7 14l4-4 4 3 5-6" />
+            </svg>
+          </div>
+          <span class="brand-name">Watchlist</span>
         </div>
-        <span class="brand-name">ChronoRisk</span>
+        <button type="button" id="drawer-close" class="icon-btn" title="Close menu" aria-label="Close menu" style="height:28px;width:28px;margin-top:0;">&times;</button>
       </div>
 
-      <div class="nav-group">
-        <div class="section-label">Feeds</div>
-        <button type="button" class="asset-btn active" data-symbol="BTC-USDT" data-tf="15m">
-          <span>BTC/USDT</span>
-          <span class="asset-meta">15m live</span>
+      <input id="feed-search" class="search-input" type="search" placeholder="Filter symbols..." aria-label="Filter watchlist symbols" />
+
+      <div class="nav-group" data-market-group="crypto">
+        <div class="section-label">Crypto</div>
+        <button type="button" class="asset-btn active" data-symbol="BTC-USDT" data-tfs="15m,1d">
+          <span><span class="ws-dot" aria-hidden="true"></span>BTC/USDT</span>
+          <span class="asset-meta">15m · 1d</span>
         </button>
-        <button type="button" class="asset-btn" data-symbol="ETH-USDT" data-tf="15m">
-          <span>ETH/USDT</span>
-          <span class="asset-meta">15m live</span>
+        <button type="button" class="asset-btn" data-symbol="ETH-USDT" data-tfs="15m">
+          <span><span class="ws-dot" aria-hidden="true"></span>ETH/USDT</span>
+          <span class="asset-meta">15m</span>
         </button>
-        <button type="button" class="asset-btn" data-symbol="SOL-USDT" data-tf="15m">
-          <span>SOL/USDT</span>
-          <span class="asset-meta">15m live</span>
+        <button type="button" class="asset-btn" data-symbol="SOL-USDT" data-tfs="15m">
+          <span><span class="ws-dot" aria-hidden="true"></span>SOL/USDT</span>
+          <span class="asset-meta">15m</span>
         </button>
-        <button type="button" class="asset-btn" data-symbol="BTC-USDT" data-tf="1d">
-          <span>BTC/USDT</span>
-          <span class="asset-meta">1d live</span>
-        </button>
-        <button type="button" class="asset-btn" data-symbol="SPY" data-tf="1d">
+      </div>
+
+      <div class="nav-group" data-market-group="us">
+        <div class="section-label">US Equities</div>
+        <button type="button" class="asset-btn" data-symbol="SPY" data-tfs="1d">
           <span>SPY</span>
           <span class="asset-meta">1d · 252</span>
         </button>
-        <button type="button" class="asset-btn" data-symbol="QQQ" data-tf="1d">
+        <button type="button" class="asset-btn" data-symbol="QQQ" data-tfs="1d">
           <span>QQQ</span>
           <span class="asset-meta">1d · 252</span>
         </button>
-        <button type="button" class="asset-btn" data-symbol="FPT" data-tf="1d">
+      </div>
+
+      <div class="nav-group" data-market-group="vn">
+        <div class="section-label">Vietnam</div>
+        <button type="button" class="asset-btn" data-symbol="FPT" data-tfs="1d">
           <span>FPT</span>
           <span class="asset-meta">1d · VN</span>
         </button>
       </div>
 
-      <div class="control-stack">
-        <div class="section-label" style="padding: 0;">Parameters</div>
-        <div class="field">
-          <label for="model">Active model</label>
-          <select id="model">
-            <option value="garch">GJR-GARCH(1,1)</option>
-            <option value="ewma">EWMA (0.94)</option>
-            <option value="lightgbm">LightGBM</option>
-            <option value="lstm">PyTorch LSTM</option>
-            <option value="rolling">Rolling 21</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="capital">Portfolio capital (USD)</label>
-          <input id="capital" type="number" value="10000" min="100" step="500" />
-        </div>
-        <label class="toggle-row">
-          <span>Binance live stream</span>
-          <input id="auto-stream" type="checkbox" checked />
-        </label>
-        <button id="refresh" type="button" class="primary-btn">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M21 12a9 9 0 1 1-2.64-6.36" />
-            <path d="M21 3v6h-6" />
-          </svg>
-          Refresh forecast
-        </button>
-      </div>
-
-      <div class="desk-status">
+      <div class="desk-status" style="margin-top: auto;">
         <div class="status-line">
           <span class="live-dot" id="feed-dot" aria-hidden="true"></span>
           <span id="feed-label">Connecting WebSocket</span>
@@ -506,9 +644,20 @@
 
     <main class="main">
       <div class="topbar">
-        <div>
-          <h1 class="page-title" id="page-title">BTC/USDT · 15m risk desk</h1>
-          <div class="page-sub" id="page-sub">Live Binance candles with EMA20, RSI(14), 95% forecast envelope, and Kupiec validation</div>
+        <div class="topbar-left" style="align-items:center;">
+          <button type="button" id="sidebar-toggle" class="picker-btn" title="Open feeds menu" aria-label="Open feeds menu">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="3" y1="6" x2="21" y2="6" />
+              <line x1="3" y1="12" x2="21" y2="12" />
+              <line x1="3" y1="18" x2="21" y2="18" />
+            </svg>
+            <span id="picker-symbol">BTC/USDT</span>
+            <span style="font-size:11px;color:var(--text-muted);">&#9662;</span>
+          </button>
+          <div>
+            <h1 class="page-title" id="page-title" style="font-size:20px;">BTC/USDT · 15m risk desk</h1>
+            <div class="page-sub" id="page-sub" style="margin-top:2px;font-size:12px;">Live Binance candles with EMA20, RSI(14), 95% forecast envelope, and Kupiec validation</div>
+          </div>
         </div>
         <div class="topbar-right">
           <div class="countdown-pill" id="countdown-pill">Candle close: --:--</div>
@@ -520,6 +669,49 @@
           </div>
         </div>
       </div>
+
+      <section class="command-bar" aria-label="Forecast parameters">
+        <div class="cmd-group">
+          <span class="cmd-label">Interval</span>
+          <div class="segmented" role="group" aria-label="Timeframe">
+            <button type="button" class="seg-btn active" data-tf-opt="15m">15m</button>
+            <button type="button" class="seg-btn" data-tf-opt="1d">1d</button>
+          </div>
+        </div>
+
+        <div class="cmd-group">
+          <label class="cmd-label" for="model">Model</label>
+          <select id="model" class="cmd-select">
+            <option value="garch">GJR-GARCH(1,1)</option>
+            <option value="ewma">EWMA (0.94)</option>
+            <option value="lightgbm">LightGBM</option>
+            <option value="lstm">PyTorch LSTM</option>
+            <option value="rolling">Rolling 21</option>
+          </select>
+        </div>
+
+        <div class="cmd-group">
+          <label class="cmd-label" for="capital">Capital</label>
+          <input id="capital" class="cmd-input" type="number" min="100" step="500" value="10000" />
+          <button type="button" class="preset-btn" data-cap="10000">$10k</button>
+          <button type="button" class="preset-btn" data-cap="50000">$50k</button>
+          <button type="button" class="preset-btn" data-cap="100000">$100k</button>
+        </div>
+
+        <div class="cmd-right">
+          <label class="cmd-toggle" for="auto-stream">
+            <input id="auto-stream" type="checkbox" checked />
+            <span>Live</span>
+          </label>
+          <button type="button" id="refresh" class="cmd-refresh">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+              <path d="M21 3v6h-6" />
+            </svg>
+            Refresh
+          </button>
+        </div>
+      </section>
 
       <div id="error-box" class="error-banner" hidden></div>
 
@@ -546,6 +738,24 @@
         </div>
       </section>
 
+      <section class="panel" style="padding:16px 20px;">
+        <div class="panel-head" style="margin-bottom:10px;">
+          <h2 class="panel-title" id="chart-title">Live OHLC candles, EMA20 &amp; 95% forecast envelope</h2>
+          <div class="chart-controls">
+            <div class="segmented" role="tablist" aria-label="Chart view">
+              <button type="button" class="seg-btn active" id="tab-candles">Candles + EMA20 + RSI</button>
+              <button type="button" class="seg-btn" id="tab-vol">Volatility &amp; VaR</button>
+            </div>
+            <div class="chart-legend" id="chart-legend"></div>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <svg id="chart" class="chart-svg" viewBox="0 0 960 340" preserveAspectRatio="none" aria-label="Live market and risk chart"></svg>
+          <svg id="rsi-chart" class="rsi-svg" viewBox="0 0 960 84" preserveAspectRatio="none" aria-label="RSI 14 oscillator"></svg>
+          <div id="tooltip" class="tooltip"></div>
+        </div>
+      </section>
+
       <section class="indicator-strip" aria-label="Indicators and statistical validation">
         <div class="ind-item">
           <span class="ind-label">EMA 20</span>
@@ -569,108 +779,92 @@
         </div>
       </section>
 
-      <section class="panel">
+      <section class="panel" aria-label="Risk intelligence, comparison, and validation">
         <div class="panel-head">
-          <h2 class="panel-title" id="chart-title">Live OHLC candles, EMA20 &amp; 95% forecast envelope</h2>
-          <div class="chart-controls">
-            <div class="segmented" role="tablist" aria-label="Chart view">
-              <button type="button" class="seg-btn active" id="tab-candles">Candles + EMA20 + RSI</button>
-              <button type="button" class="seg-btn" id="tab-vol">Volatility &amp; VaR</button>
-            </div>
-            <div class="chart-legend" id="chart-legend"></div>
+          <div class="segmented" role="tablist" aria-label="Workspace tables">
+            <button type="button" class="seg-btn active" id="ws-tab-rag" data-ws-tab="rag">RAG Copilot &amp; Analogs</button>
+            <button type="button" class="seg-btn" id="ws-tab-compare" data-ws-tab="compare">Model Comparison</button>
+            <button type="button" class="seg-btn" id="ws-tab-validation" data-ws-tab="validation">Reliability &amp; Kupiec</button>
           </div>
-        </div>
-        <div class="chart-wrap">
-          <svg id="chart" class="chart-svg" viewBox="0 0 960 340" preserveAspectRatio="none" aria-label="Live market and risk chart"></svg>
-          <svg id="rsi-chart" class="rsi-svg" viewBox="0 0 960 84" preserveAspectRatio="none" aria-label="RSI 14 oscillator"></svg>
-          <div id="tooltip" class="tooltip"></div>
-        </div>
-      </section>
-
-      <section class="panel">
-        <div class="panel-head">
-          <h2 class="panel-title">Model reliability &amp; backtest validation (last 240 closed bars)</h2>
-          <span class="mono-meta">Target VaR95 breach ~5.0% · Kupiec p &ge; 0.05 = PASS</span>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Model</th>
-                <th>95% hit-rate</th>
-                <th>VaR95 breach</th>
-                <th>Kupiec p</th>
-                <th>Reliability</th>
-                <th>RMSE vol</th>
-                <th>QLIKE</th>
-                <th>Strategy MDD vs B&amp;H</th>
-              </tr>
-            </thead>
-            <tbody id="validation-body"></tbody>
-          </table>
-        </div>
-      </section>
-
-      <section class="panel">
-        <div class="panel-head">
-          <h2 class="panel-title">Multi-model next-bar comparison</h2>
           <span class="mono-meta" id="cap-meta">Capital $10,000.00</span>
         </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Model</th>
-                <th>Bar vol</th>
-                <th>Annual vol</th>
-                <th>95% price band</th>
-                <th>VaR 95%</th>
-                <th>VaR 99%</th>
-                <th>Weight</th>
-                <th>Position</th>
-              </tr>
-            </thead>
-            <tbody id="compare-body"></tbody>
-          </table>
-        </div>
-      </section>
 
-      <section class="card" aria-label="RAG market memory and risk copilot">
-        <div class="card-head" style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;">
-          <div>
-            <h2 style="margin:0;font-size:15px;font-weight:500;">RAG Market Memory &amp; Risk Copilot</h2>
-            <div class="meta-line" id="rag-meta" style="font-size:12px;color:var(--text-muted);margin-top:2px;">Historical regime analogs (Part A) + News/Macro retrieval (Part B)</div>
+        <div id="ws-pane-rag">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;">
+            <div class="meta-line" id="rag-meta" style="font-size:12px;color:var(--text-muted);">Historical regime analogs (Part A) + News/Macro retrieval (Part B)</div>
+            <span id="rag-risk-pill" style="padding:4px 10px;border-radius:999px;font-size:11px;font-weight:600;border:1px solid var(--hairline-strong);background:var(--bg-raised);color:var(--text-secondary);">LOADING</span>
           </div>
-          <span id="rag-risk-pill" style="padding:4px 10px;border-radius:999px;font-size:11px;font-weight:600;border:1px solid var(--hairline-strong);background:var(--bg-raised);color:var(--text-secondary);">LOADING</span>
-        </div>
+          <div id="rag-summary" style="padding:12px 14px;border-radius:8px;background:var(--bg-deep);border:1px solid var(--hairline);font-size:13px;line-height:20px;color:var(--text-primary);margin-bottom:10px;">
+            Waiting for RAG Risk Copilot briefing...
+          </div>
+          <div id="rag-guidance" style="font-size:12px;color:var(--positive);margin-bottom:14px;"></div>
 
-        <div id="rag-summary" style="padding:12px 14px;border-radius:8px;background:var(--bg-deep);border:1px solid var(--hairline);font-size:13px;line-height:20px;color:var(--text-primary);margin-bottom:10px;">
-          Waiting for RAG Risk Copilot briefing...
-        </div>
-        <div id="rag-guidance" style="font-size:12px;color:var(--positive);margin-bottom:14px;"></div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;">
+            <div>
+              <div class="section-label" style="padding:0 0 8px;">Top Historical Analogs (Causal Pattern RAG)</div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Timestamp (UTC)</th>
+                      <th>Sim</th>
+                      <th>Next Ret</th>
+                      <th>Next Vol</th>
+                      <th>Regime</th>
+                    </tr>
+                  </thead>
+                  <tbody id="rag-analogs-body"></tbody>
+                </table>
+              </div>
+            </div>
 
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;">
-          <div>
-            <div class="section-label" style="padding:0 0 8px;">Top Historical Analogs (Causal Pattern RAG)</div>
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Timestamp (UTC)</th>
-                    <th>Sim</th>
-                    <th>Next Ret</th>
-                    <th>Next Vol</th>
-                    <th>Regime</th>
-                  </tr>
-                </thead>
-                <tbody id="rag-analogs-body"></tbody>
-              </table>
+            <div>
+              <div class="section-label" style="padding:0 0 8px;">Retrieved Macro &amp; Crypto Headlines (News RAG)</div>
+              <div id="rag-news-list" style="display:flex;flex-direction:column;gap:8px;"></div>
             </div>
           </div>
+        </div>
 
-          <div>
-            <div class="section-label" style="padding:0 0 8px;">Retrieved Macro &amp; Crypto Headlines (News RAG)</div>
-            <div id="rag-news-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+        <div id="ws-pane-compare" hidden>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Model</th>
+                  <th>Bar vol</th>
+                  <th>Annual vol</th>
+                  <th>95% price band</th>
+                  <th>VaR 95%</th>
+                  <th>VaR 99%</th>
+                  <th>Weight</th>
+                  <th>Position</th>
+                </tr>
+              </thead>
+              <tbody id="compare-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="ws-pane-validation" hidden>
+          <div style="margin-bottom:8px;">
+            <span class="mono-meta">Last 240 closed bars · Target VaR95 breach ~5.0% · Kupiec p &ge; 0.05 = PASS</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Model</th>
+                  <th>95% hit-rate</th>
+                  <th>VaR95 breach</th>
+                  <th>Kupiec p</th>
+                  <th>Reliability</th>
+                  <th>RMSE vol</th>
+                  <th>QLIKE</th>
+                  <th>Strategy MDD vs B&amp;H</th>
+                </tr>
+              </thead>
+              <tbody id="validation-body"></tbody>
+            </table>
           </div>
         </div>
       </section>
@@ -868,16 +1062,20 @@
       errBox.hidden = true;
 
       try {
-        const [liveRes, cmpRes, serRes, valRes] = await Promise.all([
-          fetch(`/api/v1/live/${activeSymbol}?timeframe=${activeTimeframe}&model=${model}&capital_usd=${capital}`, { signal }),
+        // Poll live first so any missing candle gaps are backfilled before loading chart series
+        const liveRes = await fetch(`/api/v1/live/${activeSymbol}?timeframe=${activeTimeframe}&model=${model}&capital_usd=${capital}`, { signal });
+        if (seq !== feedSeq) return false;
+        if (!liveRes.ok) throw new Error((await liveRes.json()).detail || "Failed to load forecast");
+        const tick = await liveRes.json();
+        if (seq !== feedSeq) return false;
+
+        const [cmpRes, serRes, valRes] = await Promise.all([
           fetch(`/api/v1/compare/${activeSymbol}?timeframe=${activeTimeframe}&capital_usd=${capital}`, { signal }),
           fetch(`/api/v1/series/${activeSymbol}?timeframe=${activeTimeframe}&model=${model}&limit=100`, { signal }),
           fetch(`/api/v1/validation/${activeSymbol}?timeframe=${activeTimeframe}&limit=240`, { signal })
         ]);
 
         if (seq !== feedSeq) return false;
-        if (!liveRes.ok) throw new Error((await liveRes.json()).detail || "Failed to load forecast");
-        const tick = await liveRes.json();
         const cmp = await cmpRes.json();
         const ser = await serRes.json();
         const val = await valRes.json();
@@ -1238,18 +1436,104 @@
       };
     }
 
-    function selectFeed(sym, tf) {
-      activeSymbol = sym;
-      activeTimeframe = tf;
-      document.querySelectorAll(".asset-btn").forEach((btn) => {
-        btn.classList.toggle("active", btn.dataset.symbol === sym && btn.dataset.tf === tf);
+    const ASSET_TFS = {
+      "BTC-USDT": ["15m", "1d"],
+      "ETH-USDT": ["15m"],
+      "SOL-USDT": ["15m"],
+      "SPY": ["1d"],
+      "QQQ": ["1d"],
+      "FPT": ["1d"]
+    };
+
+    function syncTimeframeButtons() {
+      const supported = ASSET_TFS[activeSymbol] || ["1d"];
+      if (!supported.includes(activeTimeframe)) {
+        activeTimeframe = supported[0];
+      }
+      document.querySelectorAll("[data-tf-opt]").forEach((btn) => {
+        const tf = btn.dataset.tfOpt;
+        const ok = supported.includes(tf);
+        btn.disabled = !ok;
+        btn.classList.toggle("active", tf === activeTimeframe);
       });
+    }
+
+    function openDrawer() {
+      document.getElementById("watchlist-drawer").classList.add("drawer-open");
+      document.getElementById("drawer-backdrop").hidden = false;
+      const searchEl = document.getElementById("feed-search");
+      if (searchEl) setTimeout(() => searchEl.focus(), 50);
+    }
+
+    function closeDrawer() {
+      document.getElementById("watchlist-drawer").classList.remove("drawer-open");
+      document.getElementById("drawer-backdrop").hidden = true;
+    }
+
+    function selectAsset(sym) {
+      activeSymbol = sym;
+      syncTimeframeButtons();
+      document.getElementById("picker-symbol").textContent = sym.replace("-", "/");
+      document.querySelectorAll(".asset-btn").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.symbol === sym);
+      });
+      closeDrawer();
       loadStaticPanels().then((ok) => { if (ok) connectLiveStreams(feedSeq); });
     }
 
+    function setWorkspaceTab(tabKey) {
+      document.querySelectorAll("[data-ws-tab]").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.wsTab === tabKey);
+      });
+      ["rag", "compare", "validation"].forEach((k) => {
+        document.getElementById(`ws-pane-${k}`).hidden = (k !== tabKey);
+      });
+    }
+
     document.querySelectorAll(".asset-btn").forEach((btn) => {
-      btn.addEventListener("click", () => selectFeed(btn.dataset.symbol, btn.dataset.tf));
+      btn.addEventListener("click", () => selectAsset(btn.dataset.symbol));
     });
+
+    document.querySelectorAll("[data-tf-opt]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (btn.disabled || btn.dataset.tfOpt === activeTimeframe) return;
+        activeTimeframe = btn.dataset.tfOpt;
+        syncTimeframeButtons();
+        loadStaticPanels().then((ok) => { if (ok) connectLiveStreams(feedSeq); });
+      });
+    });
+
+    document.querySelectorAll("[data-ws-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => setWorkspaceTab(btn.dataset.wsTab));
+    });
+
+    document.querySelectorAll(".preset-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.getElementById("capital").value = btn.dataset.cap;
+        loadStaticPanels().then((ok) => { if (ok) connectLiveStreams(feedSeq); });
+      });
+    });
+
+    document.getElementById("sidebar-toggle").addEventListener("click", openDrawer);
+    document.getElementById("drawer-close").addEventListener("click", closeDrawer);
+    document.getElementById("drawer-backdrop").addEventListener("click", closeDrawer);
+    document.addEventListener("keydown", (evt) => {
+      if (evt.key === "Escape") closeDrawer();
+    });
+
+    document.getElementById("feed-search").addEventListener("input", (evt) => {
+      const q = (evt.target.value || "").trim().toLowerCase();
+      document.querySelectorAll("[data-market-group]").forEach((grp) => {
+        let visibleCount = 0;
+        grp.querySelectorAll(".asset-btn").forEach((btn) => {
+          const match = !q || btn.textContent.toLowerCase().includes(q) || btn.dataset.symbol.toLowerCase().includes(q);
+          btn.style.display = match ? "flex" : "none";
+          if (match) visibleCount += 1;
+        });
+        grp.style.display = visibleCount > 0 ? "flex" : "none";
+      });
+    });
+
     document.getElementById("tab-candles").addEventListener("click", () => {
       chartMode = "candles";
       document.getElementById("tab-candles").classList.add("active");
@@ -1266,6 +1550,7 @@
     document.getElementById("auto-stream").addEventListener("change", () => connectLiveStreams(feedSeq));
     document.getElementById("refresh").addEventListener("click", () => loadStaticPanels().then((ok) => { if (ok) connectLiveStreams(feedSeq); }));
 
+    syncTimeframeButtons();
     loadStaticPanels().then((ok) => { if (ok) connectLiveStreams(feedSeq); });
   </script>
 </body>
