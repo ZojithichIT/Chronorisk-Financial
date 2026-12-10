@@ -785,6 +785,7 @@
             <button type="button" class="seg-btn active" id="ws-tab-rag" data-ws-tab="rag">RAG Copilot &amp; Analogs</button>
             <button type="button" class="seg-btn" id="ws-tab-compare" data-ws-tab="compare">Model Comparison</button>
             <button type="button" class="seg-btn" id="ws-tab-validation" data-ws-tab="validation">Reliability &amp; Kupiec</button>
+            <button type="button" class="seg-btn" id="ws-tab-portfolio" data-ws-tab="portfolio">Portfolio &amp; Stress Test</button>
           </div>
           <span class="mono-meta" id="cap-meta">Capital $10,000.00</span>
         </div>
@@ -857,6 +858,8 @@
                   <th>95% hit-rate</th>
                   <th>VaR95 breach</th>
                   <th>Kupiec p</th>
+                  <th>Christoffersen p</th>
+                  <th>Student-t VaR95</th>
                   <th>Reliability</th>
                   <th>RMSE vol</th>
                   <th>QLIKE</th>
@@ -865,6 +868,95 @@
               </thead>
               <tbody id="validation-body"></tbody>
             </table>
+          </div>
+        </div>
+
+        <div id="ws-pane-portfolio" hidden>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+              <span class="cmd-label">Preset</span>
+              <button type="button" class="preset-btn" data-port-preset="all_weather">All-Weather 6</button>
+              <button type="button" class="preset-btn" data-port-preset="balanced">Balanced 60/40</button>
+              <button type="button" class="preset-btn" data-port-preset="crypto_heavy">Crypto Heavy</button>
+            </div>
+            <button type="button" id="port-calc-btn" class="cmd-refresh">Calculate Portfolio</button>
+          </div>
+
+          <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+            <label class="cmd-group"><span class="cmd-label">BTC/USDT %</span><input class="cmd-input port-w" data-port-sym="BTC/USDT" type="number" min="0" max="100" step="5" value="20" style="width:62px;" /></label>
+            <label class="cmd-group"><span class="cmd-label">ETH/USDT %</span><input class="cmd-input port-w" data-port-sym="ETH/USDT" type="number" min="0" max="100" step="5" value="10" style="width:62px;" /></label>
+            <label class="cmd-group"><span class="cmd-label">SOL/USDT %</span><input class="cmd-input port-w" data-port-sym="SOL/USDT" type="number" min="0" max="100" step="5" value="10" style="width:62px;" /></label>
+            <label class="cmd-group"><span class="cmd-label">SPY %</span><input class="cmd-input port-w" data-port-sym="SPY" type="number" min="0" max="100" step="5" value="25" style="width:62px;" /></label>
+            <label class="cmd-group"><span class="cmd-label">QQQ %</span><input class="cmd-input port-w" data-port-sym="QQQ" type="number" min="0" max="100" step="5" value="20" style="width:62px;" /></label>
+            <label class="cmd-group"><span class="cmd-label">FPT %</span><input class="cmd-input port-w" data-port-sym="FPT" type="number" min="0" max="100" step="5" value="15" style="width:62px;" /></label>
+          </div>
+
+          <div class="stats-row" style="margin-bottom:14px;">
+            <div class="stat-card">
+              <div class="stat-label">Student-t Portfolio VaR 95%</div>
+              <div class="stat-value accent" id="port-t-var">—</div>
+              <div class="stat-delta" id="port-g-var">Gaussian VaR: —</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Standalone VaR Sum</div>
+              <div class="stat-value" id="port-sum-var">—</div>
+              <div class="stat-delta" id="port-n-obs">Aligned days: —</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Diversification Benefit</div>
+              <div class="stat-value up" id="port-div-ben">—</div>
+              <div class="stat-delta" id="port-div-pct">Risk reduction: —</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Portfolio Volatility &amp; Tail df</div>
+              <div class="stat-value" id="port-ann-vol">—</div>
+              <div class="stat-delta" id="port-df">Student-t df: —</div>
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;margin-bottom:14px;">
+            <div>
+              <div class="section-label" style="padding:0 0 8px;">EWMA Correlation Matrix (Heatmap)</div>
+              <div class="table-wrap">
+                <table>
+                  <thead id="port-corr-head"></thead>
+                  <tbody id="port-corr-body"></tbody>
+                </table>
+              </div>
+            </div>
+            <div>
+              <div class="section-label" style="padding:0 0 8px;">Stress Test Scenarios (Tail Shocks)</div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Scenario</th>
+                      <th>Loss %</th>
+                      <th>Loss USD</th>
+                    </tr>
+                  </thead>
+                  <tbody id="port-stress-body"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div class="section-label" style="padding:0 0 8px;">Asset Allocation &amp; Marginal Risk Contribution</div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Asset</th>
+                    <th>Weight</th>
+                    <th>Daily Vol</th>
+                    <th>Standalone VaR95</th>
+                    <th>Risk Contribution</th>
+                  </tr>
+                </thead>
+                <tbody id="port-contrib-body"></tbody>
+              </table>
+            </div>
           </div>
         </div>
       </section>
@@ -999,6 +1091,8 @@
           <td>${m.band_95_hit_rate_pct.toFixed(1)}%</td>
           <td>${m.var_95_breach_pct.toFixed(2)}% (${m.var_95_breaches}/${m.n_obs})</td>
           <td>${m.kupiec_p_value.toFixed(4)}</td>
+          <td>${(m.christoffersen_p_value ?? 1).toFixed(4)}</td>
+          <td>${(m.student_t_var_95_pct ?? 0).toFixed(2)}%</td>
           <td><span class="grade ${m.kupiec_passed ? "pass" : "warn"}">${m.reliability_grade}</span></td>
           <td>${m.rmse_vol.toFixed(5)}</td>
           <td>${m.qlike_vol.toFixed(4)}</td>
@@ -1485,10 +1579,93 @@
       document.querySelectorAll("[data-ws-tab]").forEach((btn) => {
         btn.classList.toggle("active", btn.dataset.wsTab === tabKey);
       });
-      ["rag", "compare", "validation"].forEach((k) => {
+      ["rag", "compare", "validation", "portfolio"].forEach((k) => {
         document.getElementById(`ws-pane-${k}`).hidden = (k !== tabKey);
       });
+      if (tabKey === "portfolio" && !portfolioLoadedOnce) {
+        loadPortfolioRisk("all_weather");
+      }
     }
+
+    let portfolioLoadedOnce = false;
+    const PORTFOLIO_PRESET_MAP = {
+      all_weather: { "BTC/USDT": 20, "ETH/USDT": 10, "SOL/USDT": 10, SPY: 25, QQQ: 20, FPT: 15 },
+      balanced: { "BTC/USDT": 25, "ETH/USDT": 15, "SOL/USDT": 0, SPY: 35, QQQ: 25, FPT: 0 },
+      crypto_heavy: { "BTC/USDT": 50, "ETH/USDT": 30, "SOL/USDT": 20, SPY: 0, QQQ: 0, FPT: 0 }
+    };
+
+    function renderPortfolioRisk(data) {
+      portfolioLoadedOnce = true;
+      document.getElementById("port-t-var").textContent = `${fmtUSD(data.student_t_var_95_usd)} (${data.student_t_var_95_pct.toFixed(2)}%)`;
+      document.getElementById("port-g-var").textContent = `Gaussian VaR: ${fmtUSD(data.gaussian_var_95_usd)} (${data.gaussian_var_95_pct.toFixed(2)}%)`;
+      document.getElementById("port-sum-var").textContent = fmtUSD(data.standalone_var_sum_usd);
+      document.getElementById("port-n-obs").textContent = `Aligned days: ${data.n_obs}`;
+      document.getElementById("port-div-ben").textContent = fmtUSD(data.diversification_benefit_usd);
+      document.getElementById("port-div-pct").textContent = `Risk reduction: ${data.diversification_benefit_pct.toFixed(1)}%`;
+      document.getElementById("port-ann-vol").textContent = `${data.portfolio_annual_vol_pct.toFixed(1)}%`;
+      document.getElementById("port-df").textContent = `Student-t df: ${data.estimated_df.toFixed(2)} · Daily ${data.portfolio_daily_vol_pct.toFixed(2)}%`;
+
+      const syms = data.symbols || [];
+      document.getElementById("port-corr-head").innerHTML = `<tr><th>Asset</th>${syms.map((s) => `<th>${s}</th>`).join("")}</tr>`;
+      document.getElementById("port-corr-body").innerHTML = (data.correlation_matrix || []).map((row, i) => `
+        <tr>
+          <td>${syms[i]}</td>
+          ${row.map((val) => {
+            const alpha = Math.min(0.45, Math.abs(val) * 0.45);
+            const bg = val >= 0 ? `rgba(59,130,246,${alpha.toFixed(2)})` : `rgba(76,195,138,${alpha.toFixed(2)})`;
+            return `<td style="background:${bg};">${val.toFixed(2)}</td>`;
+          }).join("")}
+        </tr>
+      `).join("");
+
+      document.getElementById("port-stress-body").innerHTML = (data.stress_tests || []).map((s) => `
+        <tr>
+          <td>${s.name}</td>
+          <td style="color:var(--negative);">${s.loss_pct.toFixed(2)}%</td>
+          <td style="color:var(--negative);">${fmtUSD(s.loss_usd)}</td>
+        </tr>
+      `).join("");
+
+      document.getElementById("port-contrib-body").innerHTML = (data.contributions || []).map((c) => `
+        <tr>
+          <td>${c.symbol}</td>
+          <td>${c.weight_pct.toFixed(1)}%</td>
+          <td>${c.daily_vol_pct.toFixed(2)}%</td>
+          <td>${fmtUSD(c.standalone_var_95_usd)}</td>
+          <td>${c.risk_contribution_pct.toFixed(1)}%</td>
+        </tr>
+      `).join("");
+    }
+
+    async function loadPortfolioRisk(presetKey = null) {
+      const capital = Number(document.getElementById("capital").value) || 10000;
+      if (presetKey && PORTFOLIO_PRESET_MAP[presetKey]) {
+        const pMap = PORTFOLIO_PRESET_MAP[presetKey];
+        document.querySelectorAll(".port-w").forEach((inp) => {
+          inp.value = pMap[inp.dataset.portSym] ?? 0;
+        });
+      }
+      const weights = {};
+      document.querySelectorAll(".port-w").forEach((inp) => {
+        const val = Number(inp.value) || 0;
+        if (val > 0) weights[inp.dataset.portSym] = val / 100.0;
+      });
+      try {
+        const res = await fetch("/api/v1/portfolio/risk", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ weights, capital_usd: capital })
+        });
+        if (res.ok) {
+          renderPortfolioRisk(await res.json());
+        }
+      } catch (_) {}
+    }
+
+    document.querySelectorAll("[data-port-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => loadPortfolioRisk(btn.dataset.portPreset));
+    });
+    document.getElementById("port-calc-btn").addEventListener("click", () => loadPortfolioRisk(null));
 
     document.querySelectorAll(".asset-btn").forEach((btn) => {
       btn.addEventListener("click", () => selectAsset(btn.dataset.symbol));
