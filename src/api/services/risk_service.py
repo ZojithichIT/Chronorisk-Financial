@@ -22,7 +22,10 @@ from src.api.schemas.risk import (
 from src.config import get_settings
 from src.evaluation.backtest import BacktestConfig, compute_vol_target_weights, run_volatility_target_backtest
 from src.evaluation.risk_metrics import (
+    christoffersen_independence_test,
     compute_parametric_var,
+    compute_student_t_var,
+    estimate_student_t_df,
     kupiec_pof_test,
     mae,
     qlike,
@@ -413,6 +416,9 @@ class RiskService:
             sig_p = pred.sigma[eval_slice]
             var95 = compute_parametric_var(mu_p, sig_p, alpha=0.95)
             kupiec = kupiec_pof_test(realized_ret, var95, alpha=0.95)
+            christoffersen = christoffersen_independence_test(realized_ret, var95)
+            est_df = estimate_student_t_df(realized_ret)
+            t_var95 = compute_student_t_var(mu_p, sig_p, df=est_df, alpha=0.95)
 
             low_95 = close_t * np.exp(mu_p - 1.96 * sig_p)
             high_95 = close_t * np.exp(mu_p + 1.96 * sig_p)
@@ -442,6 +448,8 @@ class RiskService:
                     kupiec_lr=round(kupiec.lr_pof, 3),
                     kupiec_p_value=round(kupiec.p_value, 4),
                     kupiec_passed=kupiec.passed,
+                    christoffersen_p_value=round(christoffersen.p_value, 4),
+                    student_t_var_95_pct=round(float(t_var95[-1]) * 100.0, 2),
                     reliability_grade="PASS" if kupiec.passed else "WARN",
                     strategy_mdd_pct=round(bt.strategy_mdd * 100.0, 2),
                     benchmark_mdd_pct=round(bt.benchmark_mdd * 100.0, 2),

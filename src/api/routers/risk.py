@@ -17,10 +17,14 @@ from src.api.schemas.risk import (
     HistoricalAnalogItem,
     LiveTickResponse,
     NewsItem,
+    PortfolioAssetContribution,
+    PortfolioRiskRequest,
+    PortfolioRiskResponse,
     PredictionSeriesResponse,
     RAGAnalogsResponse,
     RAGExplainResponse,
     RiskReportResponse,
+    StressScenarioItem,
     ValidationReportResponse,
 )
 from src.api.services.live_feed import LiveMarketFeed
@@ -31,6 +35,7 @@ from src.api.services.risk_service import (
     _normalize_api_symbol,
 )
 from src.config import get_settings
+from src.evaluation.portfolio_risk import PORTFOLIO_PRESETS, PortfolioRiskSummary, compute_portfolio_risk
 from src.features.engineering import build_features
 from src.ingestion.storage import load_from_parquet
 from src.rag.copilot import RiskCopilot
@@ -246,6 +251,75 @@ def get_rag_explain(
     )
 
 
+def _to_portfolio_response(summary: PortfolioRiskSummary) -> PortfolioRiskResponse:
+    return PortfolioRiskResponse(
+        capital_usd=summary.capital_usd,
+        n_obs=summary.n_obs,
+        estimated_df=summary.estimated_df,
+        portfolio_daily_vol_pct=summary.portfolio_daily_vol_pct,
+        portfolio_annual_vol_pct=summary.portfolio_annual_vol_pct,
+        gaussian_var_95_pct=summary.gaussian_var_95_pct,
+        gaussian_var_95_usd=summary.gaussian_var_95_usd,
+        student_t_var_95_pct=summary.student_t_var_95_pct,
+        student_t_var_95_usd=summary.student_t_var_95_usd,
+        standalone_var_sum_usd=summary.standalone_var_sum_usd,
+        diversification_benefit_usd=summary.diversification_benefit_usd,
+        diversification_benefit_pct=summary.diversification_benefit_pct,
+        symbols=summary.symbols,
+        correlation_matrix=summary.correlation_matrix,
+        contributions=[
+            PortfolioAssetContribution(
+                symbol=c.symbol,
+                weight_pct=c.weight_pct,
+                daily_vol_pct=c.daily_vol_pct,
+                standalone_var_95_usd=c.standalone_var_95_usd,
+                risk_contribution_pct=c.risk_contribution_pct,
+            )
+            for c in summary.contributions
+        ],
+        stress_tests=[
+            StressScenarioItem(name=s.name, loss_pct=s.loss_pct, loss_usd=s.loss_usd)
+            for s in summary.stress_tests
+        ],
+    )
+
+
+@router.get("/api/v1/portfolio/risk", response_model=PortfolioRiskResponse, tags=["portfolio"])
+def get_portfolio_risk_preset(
+    request: Request,
+    preset: str = Query(default="all_weather"),
+    capital_usd: float = Query(default=10_000.0, gt=0.0),
+) -> PortfolioRiskResponse:
+    """Compute multi-asset EWMA portfolio VaR, correlation matrix, and stress tests for a preset."""
+    weights = PORTFOLIO_PRESETS.get(preset)
+    if weights is None:
+        raise HTTPException(status_code=400, detail=f"Unknown portfolio preset: {preset!r}")
+    service = _get_service(request)
+    try:
+        summary = compute_portfolio_risk(weights=weights, capital_usd=capital_usd, raw_dir=service.raw_dir)
+    except (FileNotFoundError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return _to_portfolio_response(summary)
+
+
+@router.post("/api/v1/portfolio/risk", response_model=PortfolioRiskResponse, tags=["portfolio"])
+def post_portfolio_risk_custom(
+    payload: PortfolioRiskRequest,
+    request: Request,
+) -> PortfolioRiskResponse:
+    """Compute multi-asset EWMA portfolio VaR, correlation matrix, and stress tests for custom weights."""
+    service = _get_service(request)
+    try:
+        summary = compute_portfolio_risk(
+            weights=payload.weights,
+            capital_usd=payload.capital_usd,
+            raw_dir=service.raw_dir,
+        )
+    except (FileNotFoundError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return _to_portfolio_response(summary)
+
+
 @router.get("/api/v1/risk/{symbol}", response_model=RiskReportResponse, tags=["risk"])
 def get_risk_report(
     symbol: str,
@@ -381,6 +455,75 @@ def get_rag_explain(
     )
 
 
+def _to_portfolio_response(summary: PortfolioRiskSummary) -> PortfolioRiskResponse:
+    return PortfolioRiskResponse(
+        capital_usd=summary.capital_usd,
+        n_obs=summary.n_obs,
+        estimated_df=summary.estimated_df,
+        portfolio_daily_vol_pct=summary.portfolio_daily_vol_pct,
+        portfolio_annual_vol_pct=summary.portfolio_annual_vol_pct,
+        gaussian_var_95_pct=summary.gaussian_var_95_pct,
+        gaussian_var_95_usd=summary.gaussian_var_95_usd,
+        student_t_var_95_pct=summary.student_t_var_95_pct,
+        student_t_var_95_usd=summary.student_t_var_95_usd,
+        standalone_var_sum_usd=summary.standalone_var_sum_usd,
+        diversification_benefit_usd=summary.diversification_benefit_usd,
+        diversification_benefit_pct=summary.diversification_benefit_pct,
+        symbols=summary.symbols,
+        correlation_matrix=summary.correlation_matrix,
+        contributions=[
+            PortfolioAssetContribution(
+                symbol=c.symbol,
+                weight_pct=c.weight_pct,
+                daily_vol_pct=c.daily_vol_pct,
+                standalone_var_95_usd=c.standalone_var_95_usd,
+                risk_contribution_pct=c.risk_contribution_pct,
+            )
+            for c in summary.contributions
+        ],
+        stress_tests=[
+            StressScenarioItem(name=s.name, loss_pct=s.loss_pct, loss_usd=s.loss_usd)
+            for s in summary.stress_tests
+        ],
+    )
+
+
+@router.get("/api/v1/portfolio/risk", response_model=PortfolioRiskResponse, tags=["portfolio"])
+def get_portfolio_risk_preset(
+    request: Request,
+    preset: str = Query(default="all_weather"),
+    capital_usd: float = Query(default=10_000.0, gt=0.0),
+) -> PortfolioRiskResponse:
+    """Compute multi-asset EWMA portfolio VaR, correlation matrix, and stress tests for a preset."""
+    weights = PORTFOLIO_PRESETS.get(preset)
+    if weights is None:
+        raise HTTPException(status_code=400, detail=f"Unknown portfolio preset: {preset!r}")
+    service = _get_service(request)
+    try:
+        summary = compute_portfolio_risk(weights=weights, capital_usd=capital_usd, raw_dir=service.raw_dir)
+    except (FileNotFoundError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return _to_portfolio_response(summary)
+
+
+@router.post("/api/v1/portfolio/risk", response_model=PortfolioRiskResponse, tags=["portfolio"])
+def post_portfolio_risk_custom(
+    payload: PortfolioRiskRequest,
+    request: Request,
+) -> PortfolioRiskResponse:
+    """Compute multi-asset EWMA portfolio VaR, correlation matrix, and stress tests for custom weights."""
+    service = _get_service(request)
+    try:
+        summary = compute_portfolio_risk(
+            weights=payload.weights,
+            capital_usd=payload.capital_usd,
+            raw_dir=service.raw_dir,
+        )
+    except (FileNotFoundError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return _to_portfolio_response(summary)
+
+
 @router.get("/api/v1/compare/{symbol}", response_model=AllModelsForecastResponse, tags=["risk"])
 def compare_models(
     symbol: str,
@@ -508,6 +651,75 @@ def get_rag_explain(
             for n in briefing.news_items
         ],
     )
+
+
+def _to_portfolio_response(summary: PortfolioRiskSummary) -> PortfolioRiskResponse:
+    return PortfolioRiskResponse(
+        capital_usd=summary.capital_usd,
+        n_obs=summary.n_obs,
+        estimated_df=summary.estimated_df,
+        portfolio_daily_vol_pct=summary.portfolio_daily_vol_pct,
+        portfolio_annual_vol_pct=summary.portfolio_annual_vol_pct,
+        gaussian_var_95_pct=summary.gaussian_var_95_pct,
+        gaussian_var_95_usd=summary.gaussian_var_95_usd,
+        student_t_var_95_pct=summary.student_t_var_95_pct,
+        student_t_var_95_usd=summary.student_t_var_95_usd,
+        standalone_var_sum_usd=summary.standalone_var_sum_usd,
+        diversification_benefit_usd=summary.diversification_benefit_usd,
+        diversification_benefit_pct=summary.diversification_benefit_pct,
+        symbols=summary.symbols,
+        correlation_matrix=summary.correlation_matrix,
+        contributions=[
+            PortfolioAssetContribution(
+                symbol=c.symbol,
+                weight_pct=c.weight_pct,
+                daily_vol_pct=c.daily_vol_pct,
+                standalone_var_95_usd=c.standalone_var_95_usd,
+                risk_contribution_pct=c.risk_contribution_pct,
+            )
+            for c in summary.contributions
+        ],
+        stress_tests=[
+            StressScenarioItem(name=s.name, loss_pct=s.loss_pct, loss_usd=s.loss_usd)
+            for s in summary.stress_tests
+        ],
+    )
+
+
+@router.get("/api/v1/portfolio/risk", response_model=PortfolioRiskResponse, tags=["portfolio"])
+def get_portfolio_risk_preset(
+    request: Request,
+    preset: str = Query(default="all_weather"),
+    capital_usd: float = Query(default=10_000.0, gt=0.0),
+) -> PortfolioRiskResponse:
+    """Compute multi-asset EWMA portfolio VaR, correlation matrix, and stress tests for a preset."""
+    weights = PORTFOLIO_PRESETS.get(preset)
+    if weights is None:
+        raise HTTPException(status_code=400, detail=f"Unknown portfolio preset: {preset!r}")
+    service = _get_service(request)
+    try:
+        summary = compute_portfolio_risk(weights=weights, capital_usd=capital_usd, raw_dir=service.raw_dir)
+    except (FileNotFoundError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return _to_portfolio_response(summary)
+
+
+@router.post("/api/v1/portfolio/risk", response_model=PortfolioRiskResponse, tags=["portfolio"])
+def post_portfolio_risk_custom(
+    payload: PortfolioRiskRequest,
+    request: Request,
+) -> PortfolioRiskResponse:
+    """Compute multi-asset EWMA portfolio VaR, correlation matrix, and stress tests for custom weights."""
+    service = _get_service(request)
+    try:
+        summary = compute_portfolio_risk(
+            weights=payload.weights,
+            capital_usd=payload.capital_usd,
+            raw_dir=service.raw_dir,
+        )
+    except (FileNotFoundError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return _to_portfolio_response(summary)
 
 
 @router.get("/api/v1/series/{symbol}", response_model=PredictionSeriesResponse, tags=["risk"])
@@ -639,6 +851,75 @@ def get_rag_explain(
             for n in briefing.news_items
         ],
     )
+
+
+def _to_portfolio_response(summary: PortfolioRiskSummary) -> PortfolioRiskResponse:
+    return PortfolioRiskResponse(
+        capital_usd=summary.capital_usd,
+        n_obs=summary.n_obs,
+        estimated_df=summary.estimated_df,
+        portfolio_daily_vol_pct=summary.portfolio_daily_vol_pct,
+        portfolio_annual_vol_pct=summary.portfolio_annual_vol_pct,
+        gaussian_var_95_pct=summary.gaussian_var_95_pct,
+        gaussian_var_95_usd=summary.gaussian_var_95_usd,
+        student_t_var_95_pct=summary.student_t_var_95_pct,
+        student_t_var_95_usd=summary.student_t_var_95_usd,
+        standalone_var_sum_usd=summary.standalone_var_sum_usd,
+        diversification_benefit_usd=summary.diversification_benefit_usd,
+        diversification_benefit_pct=summary.diversification_benefit_pct,
+        symbols=summary.symbols,
+        correlation_matrix=summary.correlation_matrix,
+        contributions=[
+            PortfolioAssetContribution(
+                symbol=c.symbol,
+                weight_pct=c.weight_pct,
+                daily_vol_pct=c.daily_vol_pct,
+                standalone_var_95_usd=c.standalone_var_95_usd,
+                risk_contribution_pct=c.risk_contribution_pct,
+            )
+            for c in summary.contributions
+        ],
+        stress_tests=[
+            StressScenarioItem(name=s.name, loss_pct=s.loss_pct, loss_usd=s.loss_usd)
+            for s in summary.stress_tests
+        ],
+    )
+
+
+@router.get("/api/v1/portfolio/risk", response_model=PortfolioRiskResponse, tags=["portfolio"])
+def get_portfolio_risk_preset(
+    request: Request,
+    preset: str = Query(default="all_weather"),
+    capital_usd: float = Query(default=10_000.0, gt=0.0),
+) -> PortfolioRiskResponse:
+    """Compute multi-asset EWMA portfolio VaR, correlation matrix, and stress tests for a preset."""
+    weights = PORTFOLIO_PRESETS.get(preset)
+    if weights is None:
+        raise HTTPException(status_code=400, detail=f"Unknown portfolio preset: {preset!r}")
+    service = _get_service(request)
+    try:
+        summary = compute_portfolio_risk(weights=weights, capital_usd=capital_usd, raw_dir=service.raw_dir)
+    except (FileNotFoundError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return _to_portfolio_response(summary)
+
+
+@router.post("/api/v1/portfolio/risk", response_model=PortfolioRiskResponse, tags=["portfolio"])
+def post_portfolio_risk_custom(
+    payload: PortfolioRiskRequest,
+    request: Request,
+) -> PortfolioRiskResponse:
+    """Compute multi-asset EWMA portfolio VaR, correlation matrix, and stress tests for custom weights."""
+    service = _get_service(request)
+    try:
+        summary = compute_portfolio_risk(
+            weights=payload.weights,
+            capital_usd=payload.capital_usd,
+            raw_dir=service.raw_dir,
+        )
+    except (FileNotFoundError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return _to_portfolio_response(summary)
 
 
 @router.get("/api/v1/live/{symbol}", response_model=LiveTickResponse, tags=["live"])
@@ -827,3 +1108,72 @@ def get_rag_explain(
             for n in briefing.news_items
         ],
     )
+
+
+def _to_portfolio_response(summary: PortfolioRiskSummary) -> PortfolioRiskResponse:
+    return PortfolioRiskResponse(
+        capital_usd=summary.capital_usd,
+        n_obs=summary.n_obs,
+        estimated_df=summary.estimated_df,
+        portfolio_daily_vol_pct=summary.portfolio_daily_vol_pct,
+        portfolio_annual_vol_pct=summary.portfolio_annual_vol_pct,
+        gaussian_var_95_pct=summary.gaussian_var_95_pct,
+        gaussian_var_95_usd=summary.gaussian_var_95_usd,
+        student_t_var_95_pct=summary.student_t_var_95_pct,
+        student_t_var_95_usd=summary.student_t_var_95_usd,
+        standalone_var_sum_usd=summary.standalone_var_sum_usd,
+        diversification_benefit_usd=summary.diversification_benefit_usd,
+        diversification_benefit_pct=summary.diversification_benefit_pct,
+        symbols=summary.symbols,
+        correlation_matrix=summary.correlation_matrix,
+        contributions=[
+            PortfolioAssetContribution(
+                symbol=c.symbol,
+                weight_pct=c.weight_pct,
+                daily_vol_pct=c.daily_vol_pct,
+                standalone_var_95_usd=c.standalone_var_95_usd,
+                risk_contribution_pct=c.risk_contribution_pct,
+            )
+            for c in summary.contributions
+        ],
+        stress_tests=[
+            StressScenarioItem(name=s.name, loss_pct=s.loss_pct, loss_usd=s.loss_usd)
+            for s in summary.stress_tests
+        ],
+    )
+
+
+@router.get("/api/v1/portfolio/risk", response_model=PortfolioRiskResponse, tags=["portfolio"])
+def get_portfolio_risk_preset(
+    request: Request,
+    preset: str = Query(default="all_weather"),
+    capital_usd: float = Query(default=10_000.0, gt=0.0),
+) -> PortfolioRiskResponse:
+    """Compute multi-asset EWMA portfolio VaR, correlation matrix, and stress tests for a preset."""
+    weights = PORTFOLIO_PRESETS.get(preset)
+    if weights is None:
+        raise HTTPException(status_code=400, detail=f"Unknown portfolio preset: {preset!r}")
+    service = _get_service(request)
+    try:
+        summary = compute_portfolio_risk(weights=weights, capital_usd=capital_usd, raw_dir=service.raw_dir)
+    except (FileNotFoundError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return _to_portfolio_response(summary)
+
+
+@router.post("/api/v1/portfolio/risk", response_model=PortfolioRiskResponse, tags=["portfolio"])
+def post_portfolio_risk_custom(
+    payload: PortfolioRiskRequest,
+    request: Request,
+) -> PortfolioRiskResponse:
+    """Compute multi-asset EWMA portfolio VaR, correlation matrix, and stress tests for custom weights."""
+    service = _get_service(request)
+    try:
+        summary = compute_portfolio_risk(
+            weights=payload.weights,
+            capital_usd=payload.capital_usd,
+            raw_dir=service.raw_dir,
+        )
+    except (FileNotFoundError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return _to_portfolio_response(summary)

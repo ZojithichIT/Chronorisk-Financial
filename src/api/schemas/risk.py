@@ -148,6 +148,8 @@ class ModelValidationItem(BaseModel):
     kupiec_lr: float
     kupiec_p_value: float
     kupiec_passed: bool
+    christoffersen_p_value: float = 1.0
+    student_t_var_95_pct: float = 0.0
     reliability_grade: str
     strategy_mdd_pct: float
     benchmark_mdd_pct: float
@@ -212,3 +214,49 @@ class RAGExplainResponse(BaseModel):
     actionable_guidance: str
     analogs: list[HistoricalAnalogItem]
     news_items: list[NewsItem]
+
+
+class PortfolioRiskRequest(BaseModel):
+    """Custom portfolio weights and capital for multi-asset risk calculation."""
+
+    weights: dict[str, float]
+    capital_usd: float = Field(default=10_000.0, gt=0.0)
+
+
+class PortfolioAssetContribution(BaseModel):
+    """Per-asset allocation and marginal risk contribution."""
+
+    symbol: str
+    weight_pct: float
+    daily_vol_pct: float
+    standalone_var_95_usd: float
+    risk_contribution_pct: float
+
+
+class StressScenarioItem(BaseModel):
+    """Simulated portfolio loss under a shock scenario."""
+
+    name: str
+    loss_pct: float
+    loss_usd: float
+
+
+class PortfolioRiskResponse(BaseModel):
+    """Complete multi-asset portfolio VaR, correlation matrix, and stress-test report."""
+
+    capital_usd: float
+    n_obs: int
+    estimated_df: float
+    portfolio_daily_vol_pct: float
+    portfolio_annual_vol_pct: float
+    gaussian_var_95_pct: float
+    gaussian_var_95_usd: float
+    student_t_var_95_pct: float
+    student_t_var_95_usd: float
+    standalone_var_sum_usd: float
+    diversification_benefit_usd: float
+    diversification_benefit_pct: float
+    symbols: list[str]
+    correlation_matrix: list[list[float]]
+    contributions: list[PortfolioAssetContribution]
+    stress_tests: list[StressScenarioItem]
