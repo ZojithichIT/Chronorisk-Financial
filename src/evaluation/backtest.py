@@ -21,6 +21,7 @@ class BacktestConfig:
     max_leverage: float = 1.5
     fee_rate: float = 0.001
     annualization_factor: float = 365.0
+    rebalance_threshold: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -75,12 +76,24 @@ def run_volatility_target_backtest(
     if len(log_rets) == 0:
         raise ValueError("Cannot backtest an empty series.")
 
-    weights = compute_vol_target_weights(
+    target_weights = compute_vol_target_weights(
         predicted_sigma=sigma_pred,
         target_annual_vol=cfg.target_annual_vol,
         max_leverage=cfg.max_leverage,
         annualization_factor=cfg.annualization_factor,
     )
+
+    if cfg.rebalance_threshold > 0.0:
+        held = np.empty_like(target_weights)
+        held[0] = target_weights[0]
+        for idx in range(1, len(target_weights)):
+            if abs(target_weights[idx] - held[idx - 1]) >= cfg.rebalance_threshold:
+                held[idx] = target_weights[idx]
+            else:
+                held[idx] = held[idx - 1]
+        weights = held
+    else:
+        weights = target_weights
 
     simple_asset_returns = np.expm1(log_rets)
     prev_weights = np.concatenate(([0.0], weights[:-1]))

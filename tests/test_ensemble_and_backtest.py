@@ -1,0 +1,117 @@
+"""Unit, causality, and API integration tests for causal ensemble and risk-managed backtest."""
+
+from __future__ import annotations
+
+import numpy as np
+from fastapi.testclient import TestClient
+
+from src.api.main import app
+from src.evaluation.backtest import BacktestConfig, run_volatility_target_backtest
+from src.models.ensemble import EnsembleConfig, combine_causal_volatility_ensemble
+
+
+def test_ensemble_strict_causality() -> None:
+    """Mutating future returns r[k+1:] must produce zero change in mu[:k+1] and sigma[:k+1]."""
+    rng = np.random.default_rng(123)
+    n_obs = 120
+    returns = rng.normal(0.0, 0.02, size=n_obs)
+    model_mu = {
+        "garch": np.zeros(n_obs),
+        "lightgbm": rng.normal(0.0, 0.001, size=n_obs),
+        "lstm": rng.normal(0.0, 0.001, size=n_obs),
+    }
+    model_sigma = {
+        "garch": np.full(n_obs, 0.018),
+        "lightgbm": np.full(n_obs, 0.022),
+        "lstm": np.full(n_obs, 0.025),
+    }
+
+    out_base = combine_causal_volatility_ensemble(returns, model_mu, model_sigma)
+
+    cutoff = 60
+    returns_perturbed = returns.copy()
+    returns_perturbed[cutoff + 1 :] = -0.15
+    model_sigma_perturbed = {k: v.copy() for k, v in model_sigma.items()}
+    model_sigma_perturbed["lightgbm"][cutoff + 1 :] = 0.08
+
+    out_pert = combine_causal_volatility_ensemble(returns_perturbed, model_mu, model_sigma_perturbed)
+
+    np.testing.assert_allclose(out_base.mu[: cutoff + 1], out_pert.mu[: cutoff + 1], rtol=0.0, atol=1e-12)
+    np.testing.assert_allclose(out_base.sigma[: cutoff + 1], out_pert.sigma[: cutoff + 1], rtol=0.0, atol=1e-12)
+
+
+def test_ensemble_adaptive_breach_multiplier() -> None:
+    """Adaptive multiplier increases after a VaR95 breach and decays smoothly on calm bars."""
+    n_obs = 30
+    returns = np.full(n_obs, 0.001)
+    returns[12] = -0.09  # guaranteed VaR95 breach
+    model_mu = {"garch": np.zeros(n_obs), "lightgbm": np.zeros(n_obs)}
+    model_sigma = {"garch": np.full(n_obs, 0.015), "lightgbm": np.full(n_obs, 0.015)}
+
+    cfg = EnsembleConfig(aci_eta=0.15)
+    out = combine_causal_volatility_ensemble(returns, model_mu, model_sigma, config=cfg)
+
+    assert out.adaptive_multipliers[11] <= 1.0
+    assert out.adaptive_multipliers[12] > out.adaptive_multipliers[11]
+    assert out.adaptive_multipliers[13] < out.adaptive_multipliers[12]
+    assert out.adaptive_multipliers[14] < out.adaptive_multipliers[13]
+
+
+def test_api_ensemble_and_backtest_endpoints() -> None:
+    """All core endpoints and /api/v1/backtest work cleanly with model=ensemble."""
+    with TestClient(app) as client:
+        fc = client.get("/api/v1/forecast/BTC-USDT?timeframe=1d&model=ensemble")
+        assert fc.status_code == 200
+        assert fc.json()["model"] == "ensemble"
+        assert fc.json()["sigma_pred"] > 0.0
+
+        rk = client.get("/api/v1/risk/BTC-USDT?timeframe=1d&model=ensemble")
+        assert rk.status_code == 200
+        assert rk.json()["var_99"] > rk.json()["var_95"] > 0.0
+
+        ser = client.get("/api/v1/series/BTC-USDT?timeframe=1d&model=ensemble&limit=40")
+        assert ser.status_code == 200
+        assert len(ser.json()["points"]) == 40
+
+        val = client.get("/api/v1/validation/BTC-USDT?timeframe=1d&limit=240")
+        assert val.status_code == 200
+        assert any(m["model"] == "ensemble" for m in val.json()["models"])
+
+        dr = client.get("/api/v1/monitoring/drift/BTC-USDT?timeframe=1d&model=ensemble&limit=240")
+        assert dr.status_code == 200
+        assert dr.json()["model"] == "ensemble"
+
+        bt = client.get("/api/v1/backtest/BTC-USDT?timeframe=1d&model=ensemble&limit=240")
+        assert bt.status_code == 200
+        body = bt.json()
+        assert body["n_obs"] > 30
+        assert body["ensemble_weights"] is not None
+        assert abs(sum(body["ensemble_weights"].values()) - 1.0) < 1e-2
+        assert len(body["points"]) == body["n_obs"]
+
+
+def test_backtest_rebalance_deadband_reduces_turnover() -> None:
+    """A positive rebalance_threshold strictly reduces annualized turnover vs zero deadband."""
+    rng = np.random.default_rng(99)
+    n_obs = 120
+    returns = rng.normal(0.0, 0.015, size=n_obs)
+    sigma = rng.uniform(0.010, 0.030, size=n_obs)
+
+    bt_no_db = run_volatility_target_backtest(
+        realized_log_returns=returns,
+        predicted_sigma=sigma,
+        config=BacktestConfig(rebalance_threshold=0.0),
+    )
+    bt_with_db = run_volatility_target_backtest(
+        realized_log_returns=returns,
+        predicted_sigma=sigma,
+        config=BacktestConfig(rebalance_threshold=0.10),
+    )
+    assert bt_with_db.annualized_turnover < bt_no_db.annualized_turnover
+
+    with TestClient(app) as client:
+        res = client.get("/api/v1/backtest/BTC-USDT?timeframe=15m&model=ensemble&rebalance_threshold=0.10")
+        assert res.status_code == 200
+        body = res.json()
+        assert body["rebalance_threshold_pct"] == 10.0
+        assert body["aci_multiplier"] is not None and body["aci_multiplier"] > 0.0

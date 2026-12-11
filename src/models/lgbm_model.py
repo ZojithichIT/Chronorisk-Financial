@@ -77,7 +77,8 @@ class LightGBMVolatilityModel(VolatilityModel):
         self.vol_model.fit(
             X_train,
             log_vol_train,
-            eval_set=[(X_val, log_vol_val)],
+            eval_X=X_val,
+            eval_y=log_vol_val,
             callbacks=[lgb.early_stopping(stopping_rounds=30, verbose=False)],
         )
 
@@ -93,7 +94,8 @@ class LightGBMVolatilityModel(VolatilityModel):
         self.ret_model.fit(
             X_train,
             y_ret_tr,
-            eval_set=[(X_val, y_ret_va)],
+            eval_X=X_val,
+            eval_y=y_ret_va,
             callbacks=[lgb.early_stopping(stopping_rounds=30, verbose=False)],
         )
         return self

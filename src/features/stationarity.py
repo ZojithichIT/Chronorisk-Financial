@@ -87,6 +87,7 @@ def run_adf_test(
     adf_stat, p_value, used_lag, n_obs, crit_vals, _ = adfuller(
         clean.to_numpy(dtype=float),
         autolag="AIC",
+        result_object=False,
     )
     return StationarityResult(
         adf_statistic=float(adf_stat),
