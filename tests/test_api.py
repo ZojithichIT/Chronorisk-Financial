@@ -193,3 +193,40 @@ def test_live_feed_auto_backfills_internal_and_trailing_gaps(tmp_path: Path) -> 
     assert len(reloaded) == 39  # all 39 closed bars up to current_open - 15m
     diffs = reloaded["timestamp"].diff().dropna()
     assert bool((diffs == bar_delta).all())
+
+
+def test_live_feed_persists_closed_bar_despite_clock_skew(tmp_path: Path, monkeypatch) -> None:
+    """Exchange bars strictly older than the latest open bar must persist even if local clock lags."""
+    raw_dir = tmp_path / "raw"
+    bar_delta = pd.Timedelta("15m")
+    # Simulate local clock lagging 30s behind the new open bar
+    now_utc = pd.Timestamp.now(tz="UTC")
+    base_open = now_utc.floor(bar_delta)
+    ts_list = [base_open - 2 * bar_delta, base_open - bar_delta, base_open, base_open + bar_delta]
+    rows = [
+        [int(ts.timestamp() * 1000), 46500.0 + i, 46600.0 + i, 46400.0 + i, 46550.0 + i, 100.0]
+        for i, ts in enumerate(ts_list)
+    ]
+    seed_df = pd.DataFrame(
+        {
+            "timestamp": ts_list[:2],
+            "symbol": pd.Series(["BTC/USDT"] * 2, dtype="string"),
+            "open": [r[1] for r in rows[:2]],
+            "high": [r[2] for r in rows[:2]],
+            "low": [r[3] for r in rows[:2]],
+            "close": [r[4] for r in rows[:2]],
+            "volume": [r[5] for r in rows[:2]],
+        }
+    )
+    save_to_parquet(seed_df, symbol="BTC/USDT", timeframe="15m", raw_dir=raw_dir)
+
+    class ClockSkewMockExchange:
+        def fetch_ohlcv(self, symbol: str, timeframe: str = "15m", since: int | None = None, limit: int = 1000):
+            return rows[-limit:]
+
+    monkeypatch.setattr(pd.Timestamp, "now", classmethod(lambda cls, tz=None: base_open + bar_delta - pd.Timedelta(seconds=30)))
+    feed = LiveMarketFeed(exchange=ClockSkewMockExchange(), raw_dir=raw_dir)
+    feed.poll_latest("BTC/USDT", timeframe="15m", raw_dir=raw_dir)
+
+    reloaded = load_from_parquet("BTC/USDT", "15m", raw_dir=raw_dir)
+    assert pd.Timestamp(reloaded["timestamp"].max()) == base_open

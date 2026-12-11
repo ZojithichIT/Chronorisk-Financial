@@ -11,6 +11,8 @@ from scipy.stats import norm
 
 from src.api.schemas.risk import (
     AllModelsForecastResponse,
+    BacktestPoint,
+    BacktestReportResponse,
     ForecastResponse,
     ModelComparisonItem,
     ModelValidationItem,
@@ -34,12 +36,14 @@ from src.evaluation.risk_metrics import (
 from src.features.engineering import build_features
 from src.features.stationarity import run_adf_test
 from src.ingestion.storage import load_from_parquet, symbol_to_filename
+from src.models.ensemble import EnsembleOutput, combine_causal_volatility_ensemble
 from src.utils.logging import get_logger
 
 logger = get_logger(__name__)
 
 _MIN_HISTORY_BARS = 80
-_MODEL_ORDER = ("rolling", "ewma", "garch", "lightgbm", "lstm")
+_MODEL_ORDER = ("ensemble", "garch", "lightgbm", "lstm", "ewma", "rolling")
+_ENSEMBLE_MEMBERS = ("garch", "lightgbm", "lstm")
 
 
 class SymbolNotFoundError(Exception):
@@ -133,8 +137,75 @@ class RiskService:
             X_full = X_base
         return bundle["scaler"].transform(X_full)
 
+    def _predict_base_series(
+        self,
+        valid_df: Any,
+        bundle: dict[str, Any],
+        model_name: str,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Compute full in-sample causal 1-step-ahead ``(mu, sigma)`` arrays for a base model."""
+        model = bundle["model"]
+        if model_name in {"rolling", "ewma", "garch"}:
+            returns_hist = valid_df["log_return"].to_numpy(dtype=np.float64)
+            target_idx = np.arange(len(returns_hist), dtype=np.int64)
+            pred = model.predict(returns_hist, target_idx)
+        else:
+            X_scaled = self._build_scaled_features(valid_df, bundle)
+            pred = model.predict(X_scaled)
+        return np.asarray(pred.mu, dtype=np.float64), np.asarray(pred.sigma, dtype=np.float64)
+
+    def _available_ensemble_bundles(self, symbol: str, timeframe: str) -> list[tuple[str, dict[str, Any]]]:
+        """Return loaded member ``(name, bundle)`` pairs for ``symbol`` and ``timeframe``."""
+        found: list[tuple[str, dict[str, Any]]] = []
+        for member in _ENSEMBLE_MEMBERS:
+            try:
+                found.append((member, self._get_bundle(symbol, timeframe, member)))
+            except SymbolNotFoundError:
+                continue
+        return found
+
+    def _predict_ensemble_series(
+        self,
+        symbol: str,
+        timeframe: str,
+        valid_df: Any | None = None,
+    ) -> tuple[dict[str, Any], Any, EnsembleOutput]:
+        """Combine available member models via causal inverse-QLIKE weights and adaptive scaling."""
+        members = self._available_ensemble_bundles(symbol, timeframe)
+        if not members:
+            raise SymbolNotFoundError(f"No ensemble member artifacts found for {symbol} ({timeframe}).")
+
+        primary_bundle = members[0][1]
+        df_features = valid_df if valid_df is not None else self._load_valid_features(symbol, timeframe, primary_bundle)
+        returns_hist = df_features["log_return"].to_numpy(dtype=np.float64)
+
+        model_mu: dict[str, np.ndarray] = {}
+        model_sigma: dict[str, np.ndarray] = {}
+        for m_name, m_bundle in members:
+            mu_arr, sig_arr = self._predict_base_series(df_features, m_bundle, m_name)
+            model_mu[m_name] = mu_arr
+            model_sigma[m_name] = sig_arr
+
+        ens_out = combine_causal_volatility_ensemble(
+            realized_log_returns=returns_hist,
+            model_mu=model_mu,
+            model_sigma=model_sigma,
+        )
+        return primary_bundle, df_features, ens_out
+
     def _predict_latest(self, symbol: str, timeframe: str, model_name: str) -> tuple[dict[str, Any], float, float, float, object]:
         resolved_symbol = _normalize_api_symbol(symbol)
+        if model_name == "ensemble":
+            bundle, valid_df, ens_out = self._predict_ensemble_series(resolved_symbol, timeframe)
+            latest_row = valid_df.iloc[-1]
+            return (
+                bundle,
+                float(ens_out.mu[-1]),
+                float(ens_out.sigma[-1]),
+                float(latest_row["close"]),
+                latest_row["timestamp"].to_pydatetime(),
+            )
+
         bundle = self._get_bundle(resolved_symbol, timeframe, model_name)
         valid_df = self._load_valid_features(resolved_symbol, timeframe, bundle)
 
@@ -250,7 +321,10 @@ class RiskService:
         resolved_symbol = _normalize_api_symbol(symbol)
         items: list[ModelComparisonItem] = []
 
+        has_ensemble = len(self._available_ensemble_bundles(resolved_symbol, timeframe)) >= 2
         for m_name in _MODEL_ORDER:
+            if m_name == "ensemble" and not has_ensemble:
+                continue
             try:
                 rk = self.get_risk_report(
                     symbol=resolved_symbol,
@@ -299,18 +373,13 @@ class RiskService:
     ) -> PredictionSeriesResponse:
         """Return recent causal 1-step-ahead forecasts aligned against realized next-bar returns."""
         resolved_symbol = _normalize_api_symbol(symbol)
-        bundle = self._get_bundle(resolved_symbol, timeframe, model_name)
-        valid_df = self._load_valid_features(resolved_symbol, timeframe, bundle)
-        model = bundle["model"]
-        feature_cols: list[str] = bundle["feature_cols"]
-
-        if model_name in {"rolling", "ewma", "garch"}:
-            returns_hist = valid_df["log_return"].to_numpy(dtype=np.float64)
-            target_idx = np.arange(len(returns_hist), dtype=np.int64)
-            pred = model.predict(returns_hist, target_idx)
+        if model_name == "ensemble":
+            bundle, valid_df, ens_out = self._predict_ensemble_series(resolved_symbol, timeframe)
+            pred_mu, pred_sig = ens_out.mu, ens_out.sigma
         else:
-            X_scaled = self._build_scaled_features(valid_df, bundle)
-            pred = model.predict(X_scaled)
+            bundle = self._get_bundle(resolved_symbol, timeframe, model_name)
+            valid_df = self._load_valid_features(resolved_symbol, timeframe, bundle)
+            pred_mu, pred_sig = self._predict_base_series(valid_df, bundle, model_name)
 
         # Align bar t prediction (for t+1) with bar t+1 realized return
         n_bars = len(valid_df)
@@ -319,14 +388,14 @@ class RiskService:
 
         start_pos = max(0, (n_bars - 1) - limit)
         points: list[SeriesPoint] = []
-        var95_all = compute_parametric_var(pred.mu, pred.sigma, alpha=0.95)
+        var95_all = compute_parametric_var(pred_mu, pred_sig, alpha=0.95)
         ema_20_series = valid_df["close"].ewm(span=20, adjust=False).mean()
 
         for idx in range(start_pos, n_bars - 1):
             next_ret = float(valid_df["log_return"].iloc[idx + 1])
             close_t = float(valid_df["close"].iloc[idx])
-            mu_t = float(pred.mu[idx])
-            sig_t = float(pred.sigma[idx])
+            mu_t = float(pred_mu[idx])
+            sig_t = float(pred_sig[idx])
             var95_t = float(var95_all[idx])
 
             points.append(
@@ -397,23 +466,23 @@ class RiskService:
         ann_factor = float(first_bundle.get("annualization_factor", 365.0))
         fee_rate = settings.trading_fees.get(asset_class, 0.001)
 
+        has_ensemble = len(self._available_ensemble_bundles(resolved_symbol, timeframe)) >= 2
         items: list[ModelValidationItem] = []
         for m_name in _MODEL_ORDER:
-            try:
-                bundle = self._get_bundle(resolved_symbol, timeframe, m_name)
-            except SymbolNotFoundError:
-                continue
-
-            model = bundle["model"]
-            if m_name in {"rolling", "ewma", "garch"}:
-                returns_hist = valid_df["log_return"].to_numpy(dtype=np.float64)
-                pred = model.predict(returns_hist, np.arange(n_bars, dtype=np.int64))
+            if m_name == "ensemble":
+                if not has_ensemble:
+                    continue
+                _, _, ens_out = self._predict_ensemble_series(resolved_symbol, timeframe, valid_df=valid_df)
+                full_mu, full_sig = ens_out.mu, ens_out.sigma
             else:
-                X_scaled = self._build_scaled_features(valid_df, bundle)
-                pred = model.predict(X_scaled)
+                try:
+                    bundle = self._get_bundle(resolved_symbol, timeframe, m_name)
+                except SymbolNotFoundError:
+                    continue
+                full_mu, full_sig = self._predict_base_series(valid_df, bundle, m_name)
 
-            mu_p = pred.mu[eval_slice]
-            sig_p = pred.sigma[eval_slice]
+            mu_p = full_mu[eval_slice]
+            sig_p = full_sig[eval_slice]
             var95 = compute_parametric_var(mu_p, sig_p, alpha=0.95)
             kupiec = kupiec_pof_test(realized_ret, var95, alpha=0.95)
             christoffersen = christoffersen_independence_test(realized_ret, var95)
@@ -450,7 +519,7 @@ class RiskService:
                     kupiec_passed=kupiec.passed,
                     christoffersen_p_value=round(christoffersen.p_value, 4),
                     student_t_var_95_pct=round(float(t_var95[-1]) * 100.0, 2),
-                    reliability_grade="PASS" if kupiec.passed else "WARN",
+                    reliability_grade="PASS" if (kupiec.passed and christoffersen.passed) else "WARN",
                     strategy_mdd_pct=round(bt.strategy_mdd * 100.0, 2),
                     benchmark_mdd_pct=round(bt.benchmark_mdd * 100.0, 2),
                 )
@@ -465,4 +534,97 @@ class RiskService:
             latest_rsi_14=round(rsi_14_latest, 2),
             rsi_regime=rsi_regime,
             models=items,
+        )
+
+    def get_backtest_report(
+        self,
+        symbol: str,
+        timeframe: str = "1d",
+        model: str = "ensemble",
+        limit: int = 240,
+        target_annual_vol: float = 0.15,
+        max_leverage: float = 1.5,
+        fee_bps: float | None = None,
+        rebalance_threshold: float = 0.10,
+    ) -> BacktestReportResponse:
+        """Simulate volatility-targeted position sizing vs. Buy & Hold with transaction costs."""
+        resolved_symbol = _normalize_api_symbol(symbol)
+        settings = get_settings()
+
+        ensemble_weights: dict[str, float] | None = None
+        aci_multiplier: float | None = None
+        if model == "ensemble":
+            bundle, valid_df, ens_out = self._predict_ensemble_series(resolved_symbol, timeframe)
+            full_sig = ens_out.sigma
+            ensemble_weights = ens_out.latest_weights
+            aci_multiplier = round(float(ens_out.adaptive_multipliers[-1]), 3)
+        else:
+            bundle = self._get_bundle(resolved_symbol, timeframe, model)
+            valid_df = self._load_valid_features(resolved_symbol, timeframe, bundle)
+            _, full_sig = self._predict_base_series(valid_df, bundle, model)
+
+        n_bars = len(valid_df)
+        if n_bars < 30:
+            raise InsufficientHistoryError(f"Need >= 30 valid bars for backtest on {resolved_symbol}.")
+
+        start_pos = max(0, (n_bars - 1) - limit)
+        eval_slice = slice(start_pos, n_bars - 1)
+        realized_ret = valid_df["log_return"].to_numpy(dtype=np.float64)[1:][start_pos:]
+        sig_p = full_sig[eval_slice]
+        timestamps = valid_df["timestamp"].iloc[start_pos + 1 :].tolist()
+
+        asset_class = str(bundle.get("asset_class", "crypto"))
+        ann_factor = float(bundle.get("annualization_factor", 365.0))
+        resolved_fee_rate = (fee_bps / 10_000.0) if fee_bps is not None else settings.trading_fees.get(asset_class, 0.001)
+
+        bt = run_volatility_target_backtest(
+            realized_log_returns=realized_ret,
+            predicted_sigma=sig_p,
+            config=BacktestConfig(
+                target_annual_vol=target_annual_vol,
+                max_leverage=max_leverage,
+                fee_rate=resolved_fee_rate,
+                annualization_factor=ann_factor,
+                rebalance_threshold=rebalance_threshold,
+            ),
+        )
+
+        strat_dd = (bt.strategy_equity / np.maximum.accumulate(bt.strategy_equity) - 1.0) * 100.0
+        bench_dd = (bt.benchmark_equity / np.maximum.accumulate(bt.benchmark_equity) - 1.0) * 100.0
+
+        points = [
+            BacktestPoint(
+                timestamp=ts.to_pydatetime(),
+                strategy_equity=round(float(bt.strategy_equity[idx]), 4),
+                benchmark_equity=round(float(bt.benchmark_equity[idx]), 4),
+                position_weight_pct=round(float(bt.weights[idx]) * 100.0, 2),
+                strategy_drawdown_pct=round(float(strat_dd[idx]), 2),
+                benchmark_drawdown_pct=round(float(bench_dd[idx]), 2),
+            )
+            for idx, ts in enumerate(timestamps)
+        ]
+
+        strat_mdd_pct = float(bt.strategy_mdd * 100.0)
+        bench_mdd_pct = float(bt.benchmark_mdd * 100.0)
+        return BacktestReportResponse(
+            symbol=resolved_symbol,
+            timeframe=timeframe,
+            model=model,
+            n_obs=len(points),
+            target_annual_vol_pct=round(target_annual_vol * 100.0, 2),
+            max_leverage=round(max_leverage, 2),
+            fee_bps=round(resolved_fee_rate * 10_000.0, 2),
+            strategy_sharpe=round(bt.strategy_sharpe, 3),
+            benchmark_sharpe=round(bt.benchmark_sharpe, 3),
+            strategy_sortino=round(bt.strategy_sortino, 3),
+            strategy_mdd_pct=round(strat_mdd_pct, 2),
+            benchmark_mdd_pct=round(bench_mdd_pct, 2),
+            mdd_reduction_pct=round(abs(bench_mdd_pct) - abs(strat_mdd_pct), 2),
+            strategy_total_return_pct=round((float(bt.strategy_equity[-1]) - 1.0) * 100.0, 2),
+            benchmark_total_return_pct=round((float(bt.benchmark_equity[-1]) - 1.0) * 100.0, 2),
+            annualized_turnover_pct=round(bt.annualized_turnover * 100.0, 1),
+            rebalance_threshold_pct=round(rebalance_threshold * 100.0, 1),
+            aci_multiplier=aci_multiplier,
+            ensemble_weights=ensemble_weights,
+            points=points,
         )

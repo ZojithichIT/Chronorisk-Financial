@@ -177,7 +177,7 @@ class LiveMarketFeed:
                 key = (symbol, timeframe)
                 last_saved = self._last_saved_ts.get(key)
                 needs_backfill = key not in self._internal_gap_checked or (
-                    last_saved is not None and (now_utc.floor(bar_delta) - last_saved) > 2 * bar_delta
+                    last_saved is not None and (now_utc.floor(bar_delta) - last_saved) > bar_delta
                 )
                 if needs_backfill:
                     bf_res = self.backfill_gaps(symbol=symbol, timeframe=timeframe, raw_dir=target_raw_dir)
@@ -195,7 +195,8 @@ class LiveMarketFeed:
                     norm = validate_ohlcv(normalize_ohlcv(raw_df, symbol=symbol), timeframe=timeframe)
 
                     if not norm.empty:
-                        closed_mask = (norm["timestamp"] + bar_delta) <= now_utc
+                        latest_bar_ts = pd.Timestamp(norm["timestamp"].max())
+                        closed_mask = (norm["timestamp"] < latest_bar_ts) | ((norm["timestamp"] + bar_delta) <= now_utc)
                         closed_df = norm.loc[closed_mask].reset_index(drop=True)
                         if not closed_df.empty:
                             latest_closed_ts = pd.Timestamp(closed_df["timestamp"].max())

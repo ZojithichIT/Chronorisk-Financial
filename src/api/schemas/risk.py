@@ -275,3 +275,39 @@ class DriftReportResponse(BaseModel):
     qlike_vol: float
     alerts: list[str]
     recommendation: str
+
+
+class BacktestPoint(BaseModel):
+    """Single bar of volatility-targeted strategy vs. Buy & Hold equity and drawdown."""
+
+    timestamp: datetime
+    strategy_equity: float
+    benchmark_equity: float
+    position_weight_pct: float
+    strategy_drawdown_pct: float
+    benchmark_drawdown_pct: float
+
+
+class BacktestReportResponse(BaseModel):
+    """Volatility-targeted position sizing backtest report and equity curve."""
+
+    symbol: str
+    timeframe: str
+    model: str
+    n_obs: int
+    target_annual_vol_pct: float
+    max_leverage: float
+    fee_bps: float
+    strategy_sharpe: float
+    benchmark_sharpe: float
+    strategy_sortino: float
+    strategy_mdd_pct: float
+    benchmark_mdd_pct: float
+    mdd_reduction_pct: float
+    strategy_total_return_pct: float
+    benchmark_total_return_pct: float
+    annualized_turnover_pct: float
+    rebalance_threshold_pct: float = 10.0
+    aci_multiplier: float | None = None
+    ensemble_weights: dict[str, float] | None = None
+    points: list[BacktestPoint]
