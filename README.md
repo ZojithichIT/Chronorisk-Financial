@@ -9,7 +9,7 @@
 [![FastAPI](https://img.shields.io/badge/FastAPI-Live%20Risk%20Desk-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![PyTorch](https://img.shields.io/badge/PyTorch-LSTM-EE4C2C?style=flat-square&logo=pytorch&logoColor=white)](https://pytorch.org/)
 [![LightGBM](https://img.shields.io/badge/LightGBM-Volatility%20Model-2E7D32?style=flat-square)](https://lightgbm.readthedocs.io/)
-[![Tests](https://img.shields.io/badge/pytest-30%2F30%20passed-2EA44F?style=flat-square&logo=pytest&logoColor=white)](tests/)
+[![Tests](https://img.shields.io/badge/pytest-35%2F35%20passed-2EA44F?style=flat-square&logo=pytest&logoColor=white)](tests/)
 [![Docker](https://img.shields.io/badge/Docker-Compose%20Ready-2496ED?style=flat-square&logo=docker&logoColor=white)](docker-compose.yml)
 
 [Overview](#overview) · [Architecture](#system-architecture) · [Benchmarks](#walk-forward-benchmark-results) · [API](#fastapi-endpoints--live-risk-desk) · [Quickstart](#quickstart) · [Structure](#project-structure)
@@ -27,11 +27,12 @@
 | Dimension | Verified Result |
 | :--- | :--- |
 | **Asset Coverage** | **6 Multi-Asset Feeds** (`BTC/USDT`, `ETH/USDT`, `SOL/USDT`, `SPY`, `QQQ`, `FPT`) |
-| **Model Suite** | **5 Models** (`rolling`, `ewma`, `garch`, `lightgbm`, `lstm`) + **35 Artifacts** |
-| **Portfolio & Tail Risk** | **EWMA Covariance**, **Student-t VaR**, **Christoffersen Test** & **3 Stress Scenarios** |
+| **Model Suite** | **5 Base Models** (`rolling`, `ewma`, `garch`, `lightgbm`, `lstm`) + **Causal ACI Ensemble** (**35 Artifacts**) |
+| **Calibration (7/7 Feeds)** | **7/7 Feeds PASS** both **Kupiec** & **Christoffersen** via Causal Inverse-QLIKE + ACI (`BTC 1d` MDD `50.3% -> 15.7%`) |
+| **Portfolio & Tail Risk** | **EWMA Covariance**, **Student-t VaR**, **Tail Risk Histogram**, **Underwater Drawdown** & **3 Stress Scenarios** |
 | **Best Volatility Loss** | **QLIKE = 1.8851** & **RMSE = 0.00280** (`LightGBM + RAG`) |
 | **Best VaR Calibration** | **Kupiec p = 0.846** (`LightGBM + RAG`, `5.07%` Breach) & **p = 0.738** (`LSTM + RAG`) |
-| **Automated CI & Tests** | **GitHub Actions CI** · **30/30 `pytest` Passed** (leakage, RAG, portfolio & drift) |
+| **Automated CI & Tests** | **GitHub Actions CI** · **35/35 `pytest` Passed (0 warnings)** |
 
 > [!NOTE]
 > **Leakage-Free Design:** All features (`EMA20`, `RSI14`, lagged realized volatility, causal Pattern RAG) are strictly causal, stationarity is verified via Augmented Dickey-Fuller (`ADF`), and cross-validation uses **purged walk-forward splits** so no future bar ever leaks into training or scaling.
@@ -142,6 +143,7 @@ Interactive OpenAPI / Swagger documentation is available at `http://127.0.0.1:80
 | `GET` | `/api/v1/compare/{symbol}` | `timeframe`, `capital_usd` | Side-by-side comparison across all 5 loaded models |
 | `GET` | `/api/v1/series/{symbol}` | `timeframe`, `model`, `limit` | Historical OHLCV, `EMA20`, `RSI14`, and realized vs. predicted volatility |
 | `GET` | `/api/v1/validation/{symbol}` | `timeframe`, `limit` | Rolling 240-bar hit-rate, VaR 95% breach %, and Kupiec POF |
+| `GET` | `/api/v1/backtest/{symbol}` | `timeframe`, `model`, `target_annual_vol`, `max_leverage`, `rebalance_threshold` | Volatility-targeted position sizing backtest with deadband & equity/drawdown curve |
 | `GET` | `/api/v1/live/{symbol}` | `timeframe`, `model`, `capital_usd` | Latest live market snapshot (`ccxt` / `yfinance`) + risk update |
 | `GET` | `/api/v1/stream/{symbol}` | `timeframe`, `model`, `capital_usd`, `interval_sec` | Real-time **Server-Sent Events (SSE)** stream |
 | `GET` | `/api/v1/rag/analogs/{symbol}` | `timeframe`, `top_k` | Top-K strictly past historical market regime analogs (RAG A) |
@@ -212,7 +214,7 @@ uvicorn src.api.main:app --host 127.0.0.1 --port 8000
 # Run via Docker Compose
 docker compose up --build
 
-# Run unit, leakage, RAG, portfolio & drift tests (30 passed)
+# Run unit, leakage, RAG, portfolio, ensemble & drift tests (35 passed, 0 warnings)
 pytest -v
 ```
 
@@ -246,7 +248,8 @@ Chronorisk-Financial/
 │   │   ├── baselines.py                          # Rolling & EWMA volatility models
 │   │   ├── garch_model.py                        # GARCH(1,1) conditional volatility
 │   │   ├── lgbm_model.py                         # LightGBM volatility regressor
-│   │   └── lstm_model.py                         # PyTorch LSTM sequence forecaster
+│   │   ├── lstm_model.py                         # PyTorch LSTM sequence forecaster
+│   │   └── ensemble.py                           # Causal inverse-QLIKE + ACI volatility ensemble
 │   ├── evaluation/
 │   │   ├── splitter.py                           # Purged walk-forward time-series splitter
 │   │   ├── risk_metrics.py                       # RMSE, MAE, QLIKE, Student-t VaR, Kupiec & Christoffersen
