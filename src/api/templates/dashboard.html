@@ -278,51 +278,29 @@
       min-width: 0;
     }
 
-    .topbar {
+    .unified-bar {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-    }
-
-    .topbar-left { display: flex; align-items: flex-start; gap: 12px; }
-
-    .icon-btn {
-      height: 34px;
-      width: 34px;
-      border-radius: 8px;
-      border: 1px solid var(--hairline-strong);
-      background: var(--bg-card);
-      color: var(--text-secondary);
-      display: inline-grid;
-      place-items: center;
-      cursor: pointer;
-      flex-shrink: 0;
-      margin-top: 2px;
-      transition: background-color 140ms var(--ease), color 140ms var(--ease);
-    }
-    .icon-btn:hover { background: var(--bg-raised); color: var(--text-primary); }
-
-    .command-bar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 12px;
-      padding: 10px 14px;
+      gap: 10px;
+      padding: 8px 12px;
       border-radius: 10px;
       background: var(--bg-card);
       border: 1px solid var(--hairline);
     }
 
+    .bar-cluster { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .bar-sep { width: 1px; height: 18px; background: var(--hairline); }
+
     .cmd-group { display: flex; align-items: center; gap: 6px; }
-    .cmd-label { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+    .cmd-label { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
 
     .cmd-select,
     .cmd-input {
-      height: 32px;
-      padding: 0 10px;
-      border-radius: 7px;
+      height: 30px;
+      padding: 0 8px;
+      border-radius: 6px;
       border: 1px solid var(--hairline-strong);
       background: var(--bg-deep);
       color: var(--text-primary);
@@ -331,7 +309,7 @@
       font-variant-numeric: tabular-nums;
     }
 
-    .cmd-input { width: 92px; }
+    .cmd-input { width: 80px; }
 
     .preset-btn {
       height: 28px;
@@ -346,27 +324,25 @@
     }
     .preset-btn:hover { color: var(--text-primary); border-color: var(--hairline-strong); background: var(--bg-raised); }
 
-    .cmd-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
-
     .cmd-toggle {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      height: 32px;
+      height: 30px;
       padding: 0 10px;
-      border-radius: 7px;
+      border-radius: 6px;
       background: var(--bg-deep);
       border: 1px solid var(--hairline);
       font-size: 12px;
       color: var(--text-secondary);
       cursor: pointer;
     }
-    .cmd-toggle input[type="checkbox"] { accent-color: var(--accent); width: 14px; height: 14px; margin: 0; }
+    .cmd-toggle input[type="checkbox"] { accent-color: var(--accent); width: 13px; height: 13px; margin: 0; }
 
     .cmd-refresh {
-      height: 32px;
-      padding: 0 12px;
-      border-radius: 7px;
+      height: 30px;
+      padding: 0 10px;
+      border-radius: 6px;
       border: 1px solid var(--hairline-strong);
       background: var(--bg-raised);
       color: var(--text-primary);
@@ -382,69 +358,71 @@
 
     .seg-btn:disabled { opacity: 0.35; cursor: not-allowed; }
 
-    .page-title { margin: 0; font-size: 28px; line-height: 1.15; font-weight: 500; color: var(--text-primary); }
-    .page-sub { margin-top: 4px; font-size: 13px; line-height: 20px; color: var(--text-secondary); }
-
-    .topbar-right { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-
     .countdown-pill {
-      padding: 8px 12px;
-      border-radius: 8px;
-      background: var(--bg-card);
+      height: 30px;
+      padding: 0 10px;
+      display: inline-flex;
+      align-items: center;
+      border-radius: 6px;
+      background: var(--bg-deep);
       border: 1px solid var(--hairline);
       font-family: var(--font-mono);
-      font-size: 12px;
+      font-size: 11px;
       color: var(--text-secondary);
       font-variant-numeric: tabular-nums;
     }
 
     .breach-readout {
-      padding: 8px 12px;
-      border-radius: 8px;
-      background: var(--bg-card);
+      height: 30px;
+      padding: 0 10px;
+      border-radius: 6px;
+      background: var(--bg-deep);
       border: 1px solid var(--hairline);
-      font-size: 13px;
+      font-family: var(--font-mono);
+      font-size: 11px;
       font-variant-numeric: tabular-nums;
       color: var(--text-secondary);
       display: inline-flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
     }
 
     .breach-readout.ok { color: var(--positive); border-color: rgba(76, 195, 138, 0.24); }
     .breach-readout.danger { color: var(--negative); border-color: rgba(229, 72, 77, 0.32); }
 
     .error-banner {
-      padding: 12px 16px;
+      padding: 10px 14px;
       border-radius: 8px;
       background: rgba(229, 72, 77, 0.1);
       border: 1px solid rgba(229, 72, 77, 0.28);
       color: var(--negative);
-      font-size: 13px;
+      font-size: 12px;
     }
 
     .stats-row {
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 10px;
+      background: var(--bg-card);
+      border: 1px solid var(--hairline);
+      border-radius: 12px;
+      overflow: hidden;
     }
 
     .stat-card {
-      background: var(--bg-card);
-      border: 1px solid var(--hairline);
-      border-radius: 10px;
-      padding: 10px 14px;
+      padding: 12px 16px;
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 3px;
+      border-right: 1px solid var(--hairline);
     }
+    .stat-card:last-child { border-right: none; }
 
     .stat-label { font-size: 11px; line-height: 14px; color: var(--text-muted); }
 
     .stat-value {
       font-family: var(--font-mono);
-      font-size: 19px;
-      line-height: 1.15;
+      font-size: 18px;
+      line-height: 1.2;
       font-weight: 500;
       font-variant-numeric: tabular-nums;
       color: var(--text-primary);
@@ -454,21 +432,22 @@
     .stat-value.up { color: var(--positive); }
     .stat-value.down { color: var(--negative); }
 
-    .stat-delta { font-size: 12px; line-height: 16px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+    .stat-delta { font-size: 11px; line-height: 16px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 
-    .indicator-strip {
-      display: grid;
-      grid-template-columns: repeat(5, minmax(0, 1fr));
+    .telemetry-rail {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
       gap: 12px;
-      padding: 12px 16px;
-      background: var(--bg-card);
-      border: 1px solid var(--hairline);
-      border-radius: 12px;
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid var(--hairline);
     }
 
-    .ind-item { display: flex; flex-direction: column; gap: 2px; }
-    .ind-label { font-size: 12px; color: var(--text-muted); }
-    .ind-val { font-family: var(--font-mono); font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--text-primary); }
+    .ind-item { display: inline-flex; align-items: baseline; gap: 6px; }
+    .ind-label { font-size: 11px; color: var(--text-muted); }
+    .ind-val { font-family: var(--font-mono); font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--text-primary); }
     .ind-val.pass { color: var(--positive); }
     .ind-val.warn { color: var(--negative); }
     .ind-val.amber { color: var(--amber); }
@@ -643,149 +622,115 @@
     </aside>
 
     <main class="main">
-      <div class="topbar">
-        <div class="topbar-left" style="align-items:center;">
-          <button type="button" id="sidebar-toggle" class="picker-btn" title="Open feeds menu" aria-label="Open feeds menu">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <header class="unified-bar" aria-label="Risk terminal controls">
+        <div class="bar-cluster">
+          <button type="button" id="sidebar-toggle" class="picker-btn" title="Feeds menu" aria-label="Open feeds menu">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <line x1="3" y1="6" x2="21" y2="6" />
               <line x1="3" y1="12" x2="21" y2="12" />
               <line x1="3" y1="18" x2="21" y2="18" />
             </svg>
             <span id="picker-symbol">BTC/USDT</span>
-            <span style="font-size:11px;color:var(--text-muted);">&#9662;</span>
+            <span style="font-size:10px;color:var(--text-muted);">&#9662;</span>
           </button>
-          <div>
-            <h1 class="page-title" id="page-title" style="font-size:20px;">BTC/USDT · 15m risk desk</h1>
-            <div class="page-sub" id="page-sub" style="margin-top:2px;font-size:12px;">Live Binance candles with EMA20, RSI(14), 95% forecast envelope, and Kupiec validation</div>
-          </div>
-        </div>
-        <div class="topbar-right">
-          <div class="countdown-pill" id="countdown-pill">Candle close: --:--</div>
-          <div class="breach-readout" id="breach-badge">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10" />
-            </svg>
-            <span>Monitoring live candle</span>
-          </div>
-        </div>
-      </div>
 
-      <section class="command-bar" aria-label="Forecast parameters">
-        <div class="cmd-group">
-          <span class="cmd-label">Interval</span>
           <div class="segmented" role="group" aria-label="Timeframe">
             <button type="button" class="seg-btn active" data-tf-opt="15m">15m</button>
             <button type="button" class="seg-btn" data-tf-opt="1d">1d</button>
           </div>
-        </div>
 
-        <div class="cmd-group">
-          <label class="cmd-label" for="model">Model</label>
-          <select id="model" class="cmd-select">
-            <option value="garch">GJR-GARCH(1,1)</option>
-            <option value="ewma">EWMA (0.94)</option>
+          <select id="model" class="cmd-select" aria-label="Model">
+            <option value="ensemble" selected>Ensemble</option>
+            <option value="garch">GARCH</option>
             <option value="lightgbm">LightGBM</option>
-            <option value="lstm">PyTorch LSTM</option>
-            <option value="rolling">Rolling 21</option>
+            <option value="lstm">LSTM</option>
+            <option value="ewma">EWMA</option>
+            <option value="rolling">Rolling</option>
           </select>
+
+          <label class="cmd-group">
+            <span class="cmd-label">$</span>
+            <input id="capital" class="cmd-input" type="number" min="100" step="500" value="10000" aria-label="Capital USD" />
+          </label>
         </div>
 
-        <div class="cmd-group">
-          <label class="cmd-label" for="capital">Capital</label>
-          <input id="capital" class="cmd-input" type="number" min="100" step="500" value="10000" />
-          <button type="button" class="preset-btn" data-cap="10000">$10k</button>
-          <button type="button" class="preset-btn" data-cap="50000">$50k</button>
-          <button type="button" class="preset-btn" data-cap="100000">$100k</button>
-        </div>
-
-        <div class="cmd-right">
+        <div class="bar-cluster">
+          <div class="countdown-pill" id="countdown-pill">--:--</div>
+          <div class="breach-readout" id="breach-badge">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10" />
+            </svg>
+            <span>Safe</span>
+          </div>
           <label class="cmd-toggle" for="auto-stream">
             <input id="auto-stream" type="checkbox" checked />
             <span>Live</span>
           </label>
-          <button type="button" id="refresh" class="cmd-refresh">
+          <button type="button" id="refresh" class="cmd-refresh" title="Refresh" aria-label="Refresh">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M21 12a9 9 0 1 1-2.64-6.36" />
               <path d="M21 3v6h-6" />
             </svg>
-            Refresh
           </button>
         </div>
-      </section>
+      </header>
 
       <div id="error-box" class="error-banner" hidden></div>
 
       <section class="stats-row" aria-label="Key risk metrics">
         <div class="stat-card">
-          <div class="stat-label">Live spot price</div>
+          <div class="stat-label">Spot</div>
           <div class="stat-value" id="kpi-close">—</div>
-          <div class="stat-delta" id="kpi-date">Candle move: —</div>
+          <div class="stat-delta" id="kpi-date">—</div>
         </div>
         <div class="stat-card">
-          <div class="stat-label" id="lbl-vol">Next 15m volatility</div>
+          <div class="stat-label" id="lbl-vol">Vol +15m</div>
           <div class="stat-value accent" id="kpi-vol">—</div>
-          <div class="stat-delta" id="kpi-ann">Annualized: —</div>
+          <div class="stat-delta" id="kpi-ann">—</div>
         </div>
         <div class="stat-card">
-          <div class="stat-label">95% expected price band</div>
-          <div class="stat-value" id="kpi-range" style="font-size: 20px;">—</div>
-          <div class="stat-delta" id="kpi-horizon">Next 15m bar envelope</div>
+          <div class="stat-label">95% Band</div>
+          <div class="stat-value" id="kpi-range" style="font-size: 17px;">—</div>
+          <div class="stat-delta" id="kpi-horizon">—</div>
         </div>
         <div class="stat-card">
-          <div class="stat-label">VaR 95% / 99%</div>
+          <div class="stat-label">VaR 95 / 99</div>
           <div class="stat-value" id="kpi-var">—</div>
-          <div class="stat-delta" id="kpi-pos">Target position: —</div>
+          <div class="stat-delta" id="kpi-pos">—</div>
         </div>
       </section>
 
-      <section class="panel" style="padding:16px 20px;">
+      <section class="panel" style="padding:14px 16px;">
         <div class="panel-head" style="margin-bottom:10px;">
-          <h2 class="panel-title" id="chart-title">Live OHLC candles, EMA20 &amp; 95% forecast envelope</h2>
-          <div class="chart-controls">
-            <div class="segmented" role="tablist" aria-label="Chart view">
-              <button type="button" class="seg-btn active" id="tab-candles">Candles + EMA20 + RSI</button>
-              <button type="button" class="seg-btn" id="tab-vol">Volatility &amp; VaR</button>
-            </div>
-            <div class="chart-legend" id="chart-legend"></div>
+          <div class="segmented" role="tablist" aria-label="Chart view">
+            <button type="button" class="seg-btn active" id="tab-candles">Price</button>
+            <button type="button" class="seg-btn" id="tab-vol">Volatility</button>
+            <button type="button" class="seg-btn" id="tab-tail">Tail Risk</button>
           </div>
+          <div class="chart-legend" id="chart-legend"></div>
         </div>
         <div class="chart-wrap">
-          <svg id="chart" class="chart-svg" viewBox="0 0 960 340" preserveAspectRatio="none" aria-label="Live market and risk chart"></svg>
-          <svg id="rsi-chart" class="rsi-svg" viewBox="0 0 960 84" preserveAspectRatio="none" aria-label="RSI 14 oscillator"></svg>
+          <svg id="chart" class="chart-svg" viewBox="0 0 960 340" aria-label="Live market and risk chart"></svg>
+          <svg id="rsi-chart" class="rsi-svg" viewBox="0 0 960 84" aria-label="RSI 14 oscillator"></svg>
           <div id="tooltip" class="tooltip"></div>
         </div>
-      </section>
-
-      <section class="indicator-strip" aria-label="Indicators and statistical validation">
-        <div class="ind-item">
-          <span class="ind-label">EMA 20</span>
-          <span class="ind-val amber" id="ind-ema">—</span>
-        </div>
-        <div class="ind-item">
-          <span class="ind-label">RSI (14)</span>
-          <span class="ind-val" id="ind-rsi">—</span>
-        </div>
-        <div class="ind-item">
-          <span class="ind-label">95% band hit-rate (240 bars)</span>
-          <span class="ind-val" id="ind-hit">—</span>
-        </div>
-        <div class="ind-item">
-          <span class="ind-label">Kupiec POF reliability</span>
-          <span class="ind-val" id="ind-kupiec">—</span>
-        </div>
-        <div class="ind-item">
-          <span class="ind-label">ADF stationarity</span>
-          <span class="ind-val" id="ind-adf">—</span>
+        <div class="telemetry-rail" aria-label="Indicators and statistical validation">
+          <div class="ind-item"><span class="ind-label">EMA20</span><span class="ind-val amber" id="ind-ema">—</span></div>
+          <div class="ind-item"><span class="ind-label">RSI</span><span class="ind-val" id="ind-rsi">—</span></div>
+          <div class="ind-item"><span class="ind-label">Hit</span><span class="ind-val" id="ind-hit">—</span></div>
+          <div class="ind-item"><span class="ind-label">Kupiec</span><span class="ind-val" id="ind-kupiec">—</span></div>
+          <div class="ind-item"><span class="ind-label">ADF</span><span class="ind-val" id="ind-adf">—</span></div>
         </div>
       </section>
 
-      <section class="panel" aria-label="Risk intelligence, comparison, and validation">
+      <section class="panel" aria-label="Risk intelligence, comparison, and validation" style="padding:16px 18px;">
         <div class="panel-head">
           <div class="segmented" role="tablist" aria-label="Workspace tables">
-            <button type="button" class="seg-btn active" id="ws-tab-rag" data-ws-tab="rag">RAG Copilot &amp; Analogs</button>
-            <button type="button" class="seg-btn" id="ws-tab-compare" data-ws-tab="compare">Model Comparison</button>
-            <button type="button" class="seg-btn" id="ws-tab-validation" data-ws-tab="validation">Reliability &amp; Kupiec</button>
-            <button type="button" class="seg-btn" id="ws-tab-portfolio" data-ws-tab="portfolio">Portfolio &amp; Stress Test</button>
+            <button type="button" class="seg-btn active" id="ws-tab-rag" data-ws-tab="rag">Copilot</button>
+            <button type="button" class="seg-btn" id="ws-tab-compare" data-ws-tab="compare">Models</button>
+            <button type="button" class="seg-btn" id="ws-tab-validation" data-ws-tab="validation">Validation</button>
+            <button type="button" class="seg-btn" id="ws-tab-portfolio" data-ws-tab="portfolio">Portfolio</button>
+            <button type="button" class="seg-btn" id="ws-tab-backtest" data-ws-tab="backtest">Backtest</button>
           </div>
           <span class="mono-meta" id="cap-meta">Capital $10,000.00</span>
         </div>
@@ -966,6 +911,54 @@
             </div>
           </div>
         </div>
+
+        <div id="ws-pane-backtest" hidden>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;">
+              <label class="cmd-group"><span class="cmd-label">Target Vol %</span><input id="bt-target-vol" class="cmd-input" type="number" min="2" max="150" step="1" value="15" style="width:62px;" /></label>
+              <label class="cmd-group"><span class="cmd-label">Max Lev</span><input id="bt-max-lev" class="cmd-input" type="number" min="0.2" max="5.0" step="0.1" value="1.5" style="width:62px;" /></label>
+              <label class="cmd-group"><span class="cmd-label">Fee (bps)</span><input id="bt-fee-bps" class="cmd-input" type="number" min="0" max="50" step="1" placeholder="auto" style="width:68px;" /></label>
+              <label class="cmd-group"><span class="cmd-label">Deadband %</span><input id="bt-deadband" class="cmd-input" type="number" min="0" max="50" step="5" value="10" style="width:62px;" /></label>
+              <button type="button" id="bt-run-btn" class="cmd-refresh">Run Backtest</button>
+            </div>
+            <span id="bt-weights-pill" style="padding:4px 10px;border-radius:999px;font-size:11px;font-family:var(--font-mono);border:1px solid var(--hairline-strong);background:var(--bg-raised);color:var(--text-secondary);">Weights: —</span>
+          </div>
+
+          <div class="stats-row" style="margin-bottom:14px;">
+            <div class="stat-card">
+              <div class="stat-label">Sharpe (Strategy vs B&amp;H)</div>
+              <div class="stat-value accent" id="bt-sharpe">—</div>
+              <div class="stat-delta" id="bt-ret-delta">Total Return: —</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Max Drawdown (Strategy vs B&amp;H)</div>
+              <div class="stat-value up" id="bt-mdd">—</div>
+              <div class="stat-delta" id="bt-mdd-save">MDD Reduction: —</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Sortino Ratio</div>
+              <div class="stat-value" id="bt-sortino">—</div>
+              <div class="stat-delta" id="bt-obs-meta">Bars: —</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Annualized Turnover</div>
+              <div class="stat-value" id="bt-turnover">—</div>
+              <div class="stat-delta" id="bt-fee-meta">Fee: —</div>
+            </div>
+          </div>
+
+          <div style="position:relative;background:var(--bg-deep);border:1px solid var(--hairline);border-radius:8px;padding:10px 12px;">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+              <div class="segmented" role="tablist" aria-label="Backtest chart mode">
+                <button type="button" class="seg-btn active" id="bt-mode-equity">Equity</button>
+                <button type="button" class="seg-btn" id="bt-mode-dd">Drawdown</button>
+              </div>
+              <span class="mono-meta" id="bt-chart-meta">Strategy Blue · Buy &amp; Hold Muted · Weight Green</span>
+            </div>
+            <canvas id="backtest-canvas" style="width:100%;height:260px;display:block;cursor:crosshair;"></canvas>
+            <div id="bt-tooltip" style="display:none;position:absolute;pointer-events:none;z-index:10;padding:8px 10px;border-radius:6px;background:rgba(15,20,28,0.95);border:1px solid var(--hairline-strong);font-size:11px;font-family:var(--font-mono);color:var(--text-primary);line-height:1.5;box-shadow:0 6px 20px rgba(0,0,0,0.45);"></div>
+          </div>
+        </div>
       </section>
     </main>
   </div>
@@ -983,6 +976,14 @@
     let barCloseEpochMs = null;
     let feedSeq = 0;
     let activeAbort = null;
+    let lastGapResyncBarMs = 0;
+
+    function timeframeToMs(tf) {
+      if (tf === "15m") return 15 * 60 * 1000;
+      if (tf === "1h") return 60 * 60 * 1000;
+      if (tf === "4h") return 4 * 60 * 60 * 1000;
+      return 24 * 60 * 60 * 1000;
+    }
 
     const fmtUSD = (v) => "$" + Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -1027,10 +1028,10 @@
           const isBreach = retPct < -latestForecast.var_95_pct;
           if (isBreach) {
             breachEl.classList.add("danger");
-            breachText.textContent = `VaR 95% breach (${retPct.toFixed(2)}% vs -${latestForecast.var_95_pct.toFixed(2)}%)`;
+            breachText.textContent = `VaR95 ${retPct.toFixed(2)}%`;
           } else {
             breachEl.classList.add("ok");
-            breachText.textContent = `Within 95% VaR (${sign}${retPct.toFixed(2)}%)`;
+            breachText.textContent = `Safe ${sign}${retPct.toFixed(2)}%`;
           }
         }
       }
@@ -1046,12 +1047,10 @@
       latestForecast = tick;
       barCloseEpochMs = Date.parse(tick.next_bar_close_time);
 
-      document.getElementById("page-title").textContent = `${tick.symbol} · ${tick.timeframe} risk desk`;
-      document.getElementById("page-sub").textContent = `Model ${tick.model.toUpperCase()} · EMA20, RSI(14), and 95% forecast envelope`;
-      document.getElementById("lbl-vol").textContent = `Next ${tick.timeframe} volatility`;
-      document.getElementById("kpi-horizon").textContent = `Next ${tick.timeframe} bar envelope`;
+      document.getElementById("lbl-vol").textContent = `Vol +${tick.timeframe}`;
+      document.getElementById("kpi-horizon").textContent = `Next ${tick.timeframe} envelope`;
       document.getElementById("kpi-vol").textContent = `${tick.pred_vol_pct.toFixed(2)}%`;
-      document.getElementById("kpi-ann").textContent = `${tick.annualized_volatility_pct.toFixed(1)}% annualized`;
+      document.getElementById("kpi-ann").textContent = `${tick.annualized_volatility_pct.toFixed(1)}% ann`;
       document.getElementById("kpi-range").textContent = `${fmtUSD(tick.expected_low_95)} – ${fmtUSD(tick.expected_high_95)}`;
       document.getElementById("kpi-var").textContent = `${fmtUSD(tick.var_95_usd)} / ${fmtUSD(tick.var_99_usd)}`;
       document.getElementById("kpi-pos").textContent = `Target ${tick.target_weight_pct.toFixed(1)}% (${fmtUSD(tick.recommended_position_usd)})`;
@@ -1172,7 +1171,7 @@
 
         const [cmpRes, serRes, valRes] = await Promise.all([
           fetch(`/api/v1/compare/${activeSymbol}?timeframe=${activeTimeframe}&capital_usd=${capital}`, { signal }),
-          fetch(`/api/v1/series/${activeSymbol}?timeframe=${activeTimeframe}&model=${model}&limit=100`, { signal }),
+          fetch(`/api/v1/series/${activeSymbol}?timeframe=${activeTimeframe}&model=${model}&limit=240`, { signal }),
           fetch(`/api/v1/validation/${activeSymbol}?timeframe=${activeTimeframe}&limit=240`, { signal })
         ]);
 
@@ -1222,6 +1221,9 @@
           })
           .catch(() => {});
 
+        if (!document.getElementById("ws-pane-backtest").hidden) {
+          loadBacktestReport();
+        }
         return true;
       } catch (err) {
         if (err && err.name === "AbortError") return false;
@@ -1283,11 +1285,28 @@
             };
 
             updateLivePriceUI(liveCandle.close, liveCandle.open, true);
+            if (closedSeries.length > 0) {
+              const lastClosedMs = Date.parse(closedSeries[closedSeries.length - 1].timestamp);
+              const liveOpenMs = Number(k.t);
+              if (Number.isFinite(lastClosedMs) && liveOpenMs - lastClosedMs > timeframeToMs(activeTimeframe) + 1000 && lastGapResyncBarMs !== liveOpenMs) {
+                lastGapResyncBarMs = liveOpenMs;
+                setTimeout(() => {
+                  if (expectedSeq === feedSeq) {
+                    loadStaticPanels().then((ok) => { if (ok) connectLiveStreams(feedSeq); });
+                  }
+                }, 800);
+              }
+            }
+
             if (chartMode === "candles") renderCandlestickChart();
 
             if (k.x === true) {
               liveCandle = null;
-              loadStaticPanels().then((ok) => { if (ok) connectLiveStreams(feedSeq); });
+              setTimeout(() => {
+                if (expectedSeq === feedSeq) {
+                  loadStaticPanels().then((ok) => { if (ok) connectLiveStreams(feedSeq); });
+                }
+              }, 800);
             }
           };
           ws.onerror = () => { if (expectedSeq === feedSeq) connectFallbackSSE(expectedSeq); };
@@ -1328,23 +1347,29 @@
       const rsiSvg = document.getElementById("rsi-chart");
       if (chartMode === "candles") {
         rsiSvg.style.display = "block";
-        document.getElementById("chart-title").textContent = `Live OHLC candles, EMA20 & 95% forecast envelope`;
         legend.innerHTML = `
           <span class="legend-item"><span class="swatch" style="background: var(--positive);"></span>Up</span>
           <span class="legend-item"><span class="swatch" style="background: var(--negative);"></span>Down / Breach</span>
-          <span class="legend-item"><span class="swatch" style="background: var(--amber);"></span>EMA 20</span>
-          <span class="legend-item"><span class="swatch" style="background: var(--accent);"></span>95% envelope</span>
+          <span class="legend-item"><span class="swatch" style="background: var(--amber);"></span>EMA20</span>
+          <span class="legend-item"><span class="swatch" style="background: var(--accent);"></span>95% Band</span>
         `;
         renderCandlestickChart();
-      } else {
+      } else if (chartMode === "vol") {
         rsiSvg.style.display = "none";
-        document.getElementById("chart-title").textContent = `100-bar predicted volatility vs. realized return magnitude`;
         legend.innerHTML = `
-          <span class="legend-item"><span class="swatch" style="background: var(--accent);"></span>Predicted vol</span>
-          <span class="legend-item"><span class="swatch" style="background: var(--text-secondary);"></span>Realized |return|</span>
-          <span class="legend-item"><span class="swatch" style="background: var(--negative);"></span>VaR 95% breach</span>
+          <span class="legend-item"><span class="swatch" style="background: var(--accent);"></span>Pred Vol</span>
+          <span class="legend-item"><span class="swatch" style="background: var(--text-secondary);"></span>Realized</span>
+          <span class="legend-item"><span class="swatch" style="background: var(--negative);"></span>VaR95 Breach</span>
         `;
         renderVolatilityChart();
+      } else {
+        rsiSvg.style.display = "none";
+        legend.innerHTML = `
+          <span class="legend-item"><span class="swatch" style="background: rgba(148,163,184,0.55);"></span>Normal</span>
+          <span class="legend-item"><span class="swatch" style="background: var(--negative);"></span>Tail &lt; -VaR95</span>
+          <span class="legend-item"><span class="swatch" style="background: var(--accent);"></span>Gaussian</span>
+        `;
+        renderTailRiskChart();
       }
     }
 
@@ -1369,7 +1394,11 @@
 
       if (!candles.length) { svg.innerHTML = ""; rsiSvg.innerHTML = ""; return; }
 
-      const W = 960, H = 340, pL = 16, pR = 86, pT = 16, pB = 26;
+      const rect = svg.getBoundingClientRect();
+      const W = Math.max(480, Math.round(rect.width || 960));
+      const H = Math.max(220, Math.round(rect.height || 340));
+      svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+      const pL = 16, pR = 86, pT = 16, pB = 26;
       const pw = W - pL - pR;
       const ph = H - pT - pB;
       const forecastSlots = 3;
@@ -1460,7 +1489,10 @@
       `;
 
       // RSI(14) sub-panel
-      const rH = 84, rpT = 10, rpB = 12, rpH = rH - rpT - rpB;
+      const rRect = rsiSvg.getBoundingClientRect();
+      const rH = Math.max(72, Math.round(rRect.height || 84));
+      rsiSvg.setAttribute("viewBox", `0 0 ${W} ${rH}`);
+      const rpT = 10, rpB = 12, rpH = rH - rpT - rpB;
       const yRsi = (v) => rpT + rpH - (Math.max(0, Math.min(100, v)) / 100) * rpH;
       const rsiPath = candles.map((c, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${yRsi(c.rsi_14 || 50).toFixed(1)}`).join(" ");
       rsiSvg.innerHTML = `
@@ -1491,6 +1523,115 @@
       };
     }
 
+    function renderTailRiskChart() {
+      const svg = document.getElementById("chart");
+      const tooltip = document.getElementById("tooltip");
+      tooltip.classList.remove("visible");
+      const rets = closedSeries.map((p) => Number(p.realized_return_pct)).filter((v) => Number.isFinite(v));
+      if (rets.length < 10) { svg.innerHTML = ""; return; }
+
+      const rect = svg.getBoundingClientRect();
+      const W = Math.max(480, Math.round(rect.width || 960));
+      const H = Math.max(220, Math.round(rect.height || 340));
+      svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+      const pL = 44, pR = 20, pT = 24, pB = 28;
+      const pw = W - pL - pR;
+      const ph = H - pT - pB;
+
+      const mean = rets.reduce((a, b) => a + b, 0) / rets.length;
+      const variance = rets.reduce((a, b) => a + (b - mean) ** 2, 0) / Math.max(1, rets.length - 1);
+      const sd = Math.max(1e-4, Math.sqrt(variance));
+
+      const var95 = latestForecast ? Number(latestForecast.var_95_pct) : 1.645 * sd;
+      const var99 = latestForecast ? Number(latestForecast.var_99_pct) : 2.326 * sd;
+      const tailObs = rets.filter((r) => r <= -var95);
+      const cvar95 = tailObs.length ? -(tailObs.reduce((a, b) => a + b, 0) / tailObs.length) : 2.063 * sd;
+
+      const minR = Math.min(...rets, -var99 * 1.15);
+      const maxR = Math.max(...rets, var99 * 1.05);
+      const span = Math.max(0.2, maxR - minR);
+      const nBins = 28;
+      const binW = span / nBins;
+      const bins = Array.from({ length: nBins }, (_, i) => ({
+        lo: minR + i * binW,
+        hi: minR + (i + 1) * binW,
+        mid: minR + (i + 0.5) * binW,
+        count: 0,
+      }));
+      rets.forEach((r) => {
+        const idx = Math.max(0, Math.min(nBins - 1, Math.floor((r - minR) / binW)));
+        bins[idx].count += 1;
+      });
+
+      const gaussAt = (xVal) => {
+        const z = (xVal - mean) / sd;
+        return (rets.length * binW) * (Math.exp(-0.5 * z * z) / (sd * Math.sqrt(2 * Math.PI)));
+      };
+      const maxCount = Math.max(...bins.map((b) => b.count), gaussAt(mean), 1) * 1.12;
+      const xPos = (r) => pL + ((r - minR) / span) * pw;
+      const yPos = (cnt) => pT + ph - (cnt / maxCount) * ph;
+
+      const grid = [0, 0.25, 0.5, 0.75, 1].map((f) => {
+        const cnt = Math.round(maxCount * f);
+        const yy = yPos(maxCount * f).toFixed(1);
+        return `<line x1="${pL}" y1="${yy}" x2="${W - pR}" y2="${yy}" stroke="rgba(237,237,237,0.06)" stroke-dasharray="3,4" />
+                <text x="${pL - 6}" y="${Number(yy) + 4}" fill="#85858b" font-family="ui-monospace, monospace" font-size="11" text-anchor="end">${cnt}</text>`;
+      }).join("");
+
+      const barPxW = Math.max(3, (pw / nBins) - 2);
+      const barsSvg = bins.map((b, i) => {
+        const bx = xPos(b.lo) + 1;
+        const bh = Math.max(1, (b.count / maxCount) * ph);
+        const by = pT + ph - bh;
+        const isTail = b.mid < -var95;
+        const fill = isTail ? "rgba(229,72,77,0.72)" : "rgba(148,163,184,0.36)";
+        return `<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${barPxW.toFixed(1)}" height="${bh.toFixed(1)}" rx="2" fill="${fill}" data-bin="${i}" />`;
+      }).join("");
+
+      const curvePts = Array.from({ length: 65 }, (_, i) => {
+        const rv = minR + (i / 64) * span;
+        return `${i === 0 ? "M" : "L"}${xPos(rv).toFixed(1)},${yPos(gaussAt(rv)).toFixed(1)}`;
+      }).join(" ");
+
+      const marker = (val, label, col, dash, yOff) => {
+        if (val < minR || val > maxR) return "";
+        const mx = xPos(val).toFixed(1);
+        const dashAttr = dash ? `stroke-dasharray="${dash}"` : "";
+        return `<line x1="${mx}" y1="${pT}" x2="${mx}" y2="${pT + ph}" stroke="${col}" stroke-width="1.4" ${dashAttr} />
+                <text x="${mx}" y="${pT + yOff}" fill="${col}" font-family="ui-monospace, monospace" font-size="10" text-anchor="middle">${label}</text>`;
+      };
+
+      const zeroX = xPos(0);
+      const zeroLine = (zeroX >= pL && zeroX <= W - pR)
+        ? `<line x1="${zeroX.toFixed(1)}" y1="${pT}" x2="${zeroX.toFixed(1)}" y2="${pT + ph}" stroke="rgba(237,237,237,0.16)" />`
+        : "";
+
+      svg.innerHTML = `
+        ${grid}
+        ${zeroLine}
+        ${barsSvg}
+        <path d="${curvePts}" fill="none" stroke="rgba(59,130,246,0.8)" stroke-width="1.6" stroke-dasharray="4,3" />
+        ${marker(-var95, `VaR95 -${var95.toFixed(2)}%`, "#f59e0b", "4,3", -6)}
+        ${marker(-var99, `VaR99 -${var99.toFixed(2)}%`, "#e5484d", "4,3", 12)}
+        ${marker(-cvar95, `CVaR -${cvar95.toFixed(2)}%`, "#f87171", "", 24)}
+        <text x="${pL}" y="${H - 6}" fill="#85858b" font-family="ui-monospace, monospace" font-size="11">${minR.toFixed(2)}%</text>
+        <text x="${(pL + pw / 2).toFixed(1)}" y="${H - 6}" fill="#85858b" font-family="ui-monospace, monospace" font-size="11" text-anchor="middle">${rets.length}-bar return distribution</text>
+        <text x="${W - pR}" y="${H - 6}" fill="#85858b" font-family="ui-monospace, monospace" font-size="11" text-anchor="end">+${maxR.toFixed(2)}%</text>
+      `;
+
+      svg.onmousemove = (evt) => {
+        const rRect = svg.getBoundingClientRect();
+        const relX = ((evt.clientX - rRect.left) / rRect.width) * W;
+        const idx = Math.max(0, Math.min(nBins - 1, Math.floor(((relX - pL) / pw) * nBins)));
+        const b = bins[idx];
+        const share = ((b.count / rets.length) * 100).toFixed(1);
+        const tag = b.mid < -var95 ? "<br/>Left Tail (&lt; -VaR 95%)" : "";
+        tooltip.innerHTML = `Return [${b.lo.toFixed(2)}% .. ${b.hi.toFixed(2)}%]<br/>Bars: ${b.count} (${share}%)${tag}`;
+        tooltip.classList.add("visible");
+      };
+      svg.onmouseleave = () => tooltip.classList.remove("visible");
+    }
+
     function renderVolatilityChart() {
       const svg = document.getElementById("chart");
       const tooltip = document.getElementById("tooltip");
@@ -1499,7 +1640,11 @@
 
       if (!points.length) { svg.innerHTML = ""; return; }
 
-      const W = 960, H = 340, pL = 48, pR = 16, pT = 16, pB = 28;
+      const rect = svg.getBoundingClientRect();
+      const W = Math.max(480, Math.round(rect.width || 960));
+      const H = Math.max(220, Math.round(rect.height || 340));
+      svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+      const pL = 48, pR = 16, pT = 16, pB = 28;
       const pw = W - pL - pR;
       const ph = H - pT - pB;
       const maxVal = Math.max(...points.map((p) => Math.max(p.pred_vol_pct, p.realized_vol_pct)), 0.5) * 1.12;
@@ -1551,6 +1696,115 @@
       };
     }
 
+    function renderTailRiskChart() {
+      const svg = document.getElementById("chart");
+      const tooltip = document.getElementById("tooltip");
+      tooltip.classList.remove("visible");
+      const rets = closedSeries.map((p) => Number(p.realized_return_pct)).filter((v) => Number.isFinite(v));
+      if (rets.length < 10) { svg.innerHTML = ""; return; }
+
+      const rect = svg.getBoundingClientRect();
+      const W = Math.max(480, Math.round(rect.width || 960));
+      const H = Math.max(220, Math.round(rect.height || 340));
+      svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+      const pL = 44, pR = 20, pT = 24, pB = 28;
+      const pw = W - pL - pR;
+      const ph = H - pT - pB;
+
+      const mean = rets.reduce((a, b) => a + b, 0) / rets.length;
+      const variance = rets.reduce((a, b) => a + (b - mean) ** 2, 0) / Math.max(1, rets.length - 1);
+      const sd = Math.max(1e-4, Math.sqrt(variance));
+
+      const var95 = latestForecast ? Number(latestForecast.var_95_pct) : 1.645 * sd;
+      const var99 = latestForecast ? Number(latestForecast.var_99_pct) : 2.326 * sd;
+      const tailObs = rets.filter((r) => r <= -var95);
+      const cvar95 = tailObs.length ? -(tailObs.reduce((a, b) => a + b, 0) / tailObs.length) : 2.063 * sd;
+
+      const minR = Math.min(...rets, -var99 * 1.15);
+      const maxR = Math.max(...rets, var99 * 1.05);
+      const span = Math.max(0.2, maxR - minR);
+      const nBins = 28;
+      const binW = span / nBins;
+      const bins = Array.from({ length: nBins }, (_, i) => ({
+        lo: minR + i * binW,
+        hi: minR + (i + 1) * binW,
+        mid: minR + (i + 0.5) * binW,
+        count: 0,
+      }));
+      rets.forEach((r) => {
+        const idx = Math.max(0, Math.min(nBins - 1, Math.floor((r - minR) / binW)));
+        bins[idx].count += 1;
+      });
+
+      const gaussAt = (xVal) => {
+        const z = (xVal - mean) / sd;
+        return (rets.length * binW) * (Math.exp(-0.5 * z * z) / (sd * Math.sqrt(2 * Math.PI)));
+      };
+      const maxCount = Math.max(...bins.map((b) => b.count), gaussAt(mean), 1) * 1.12;
+      const xPos = (r) => pL + ((r - minR) / span) * pw;
+      const yPos = (cnt) => pT + ph - (cnt / maxCount) * ph;
+
+      const grid = [0, 0.25, 0.5, 0.75, 1].map((f) => {
+        const cnt = Math.round(maxCount * f);
+        const yy = yPos(maxCount * f).toFixed(1);
+        return `<line x1="${pL}" y1="${yy}" x2="${W - pR}" y2="${yy}" stroke="rgba(237,237,237,0.06)" stroke-dasharray="3,4" />
+                <text x="${pL - 6}" y="${Number(yy) + 4}" fill="#85858b" font-family="ui-monospace, monospace" font-size="11" text-anchor="end">${cnt}</text>`;
+      }).join("");
+
+      const barPxW = Math.max(3, (pw / nBins) - 2);
+      const barsSvg = bins.map((b, i) => {
+        const bx = xPos(b.lo) + 1;
+        const bh = Math.max(1, (b.count / maxCount) * ph);
+        const by = pT + ph - bh;
+        const isTail = b.mid < -var95;
+        const fill = isTail ? "rgba(229,72,77,0.72)" : "rgba(148,163,184,0.36)";
+        return `<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${barPxW.toFixed(1)}" height="${bh.toFixed(1)}" rx="2" fill="${fill}" data-bin="${i}" />`;
+      }).join("");
+
+      const curvePts = Array.from({ length: 65 }, (_, i) => {
+        const rv = minR + (i / 64) * span;
+        return `${i === 0 ? "M" : "L"}${xPos(rv).toFixed(1)},${yPos(gaussAt(rv)).toFixed(1)}`;
+      }).join(" ");
+
+      const marker = (val, label, col, dash, yOff) => {
+        if (val < minR || val > maxR) return "";
+        const mx = xPos(val).toFixed(1);
+        const dashAttr = dash ? `stroke-dasharray="${dash}"` : "";
+        return `<line x1="${mx}" y1="${pT}" x2="${mx}" y2="${pT + ph}" stroke="${col}" stroke-width="1.4" ${dashAttr} />
+                <text x="${mx}" y="${pT + yOff}" fill="${col}" font-family="ui-monospace, monospace" font-size="10" text-anchor="middle">${label}</text>`;
+      };
+
+      const zeroX = xPos(0);
+      const zeroLine = (zeroX >= pL && zeroX <= W - pR)
+        ? `<line x1="${zeroX.toFixed(1)}" y1="${pT}" x2="${zeroX.toFixed(1)}" y2="${pT + ph}" stroke="rgba(237,237,237,0.16)" />`
+        : "";
+
+      svg.innerHTML = `
+        ${grid}
+        ${zeroLine}
+        ${barsSvg}
+        <path d="${curvePts}" fill="none" stroke="rgba(59,130,246,0.8)" stroke-width="1.6" stroke-dasharray="4,3" />
+        ${marker(-var95, `VaR95 -${var95.toFixed(2)}%`, "#f59e0b", "4,3", -6)}
+        ${marker(-var99, `VaR99 -${var99.toFixed(2)}%`, "#e5484d", "4,3", 12)}
+        ${marker(-cvar95, `CVaR -${cvar95.toFixed(2)}%`, "#f87171", "", 24)}
+        <text x="${pL}" y="${H - 6}" fill="#85858b" font-family="ui-monospace, monospace" font-size="11">${minR.toFixed(2)}%</text>
+        <text x="${(pL + pw / 2).toFixed(1)}" y="${H - 6}" fill="#85858b" font-family="ui-monospace, monospace" font-size="11" text-anchor="middle">${rets.length}-bar return distribution</text>
+        <text x="${W - pR}" y="${H - 6}" fill="#85858b" font-family="ui-monospace, monospace" font-size="11" text-anchor="end">+${maxR.toFixed(2)}%</text>
+      `;
+
+      svg.onmousemove = (evt) => {
+        const rRect = svg.getBoundingClientRect();
+        const relX = ((evt.clientX - rRect.left) / rRect.width) * W;
+        const idx = Math.max(0, Math.min(nBins - 1, Math.floor(((relX - pL) / pw) * nBins)));
+        const b = bins[idx];
+        const share = ((b.count / rets.length) * 100).toFixed(1);
+        const tag = b.mid < -var95 ? "<br/>Left Tail (&lt; -VaR 95%)" : "";
+        tooltip.innerHTML = `Return [${b.lo.toFixed(2)}% .. ${b.hi.toFixed(2)}%]<br/>Bars: ${b.count} (${share}%)${tag}`;
+        tooltip.classList.add("visible");
+      };
+      svg.onmouseleave = () => tooltip.classList.remove("visible");
+    }
+
     const ASSET_TFS = {
       "BTC-USDT": ["15m", "1d"],
       "ETH-USDT": ["15m"],
@@ -1600,12 +1854,290 @@
       document.querySelectorAll("[data-ws-tab]").forEach((btn) => {
         btn.classList.toggle("active", btn.dataset.wsTab === tabKey);
       });
-      ["rag", "compare", "validation", "portfolio"].forEach((k) => {
+      ["rag", "compare", "validation", "portfolio", "backtest"].forEach((k) => {
         document.getElementById(`ws-pane-${k}`).hidden = (k !== tabKey);
       });
       if (tabKey === "portfolio" && !portfolioLoadedOnce) {
         loadPortfolioRisk("all_weather");
       }
+      if (tabKey === "backtest") {
+        loadBacktestReport();
+      }
+    }
+
+    let lastBacktestData = null;
+    let btChartMode = "equity";
+
+    function renderBacktestChart(data, hoverIdx = -1) {
+      lastBacktestData = data;
+      const canvas = document.getElementById("backtest-canvas");
+      if (!canvas || !data || !data.points || data.points.length < 2) return;
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      const width = Math.max(320, Math.floor(rect.width || 720));
+      const height = 260;
+      canvas.width = width * dpr;
+      canvas.height = height * dpr;
+      const ctx = canvas.getContext("2d");
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, width, height);
+
+      const pts = data.points;
+      const padL = 52;
+      const padR = 14;
+      const padT = 14;
+      const padB = 20;
+      const plotW = width - padL - padR;
+      const xAt = (i) => padL + (i / (pts.length - 1)) * plotW;
+
+      if (btChartMode === "drawdown") {
+        const plotH = height - padT - padB;
+        const minDD = Math.min(-1, ...pts.flatMap((p) => [p.strategy_drawdown_pct, p.benchmark_drawdown_pct])) * 1.08;
+        const yDD = (v) => padT + (Math.min(0, v) / minDD) * plotH;
+
+        ctx.strokeStyle = "rgba(255,255,255,0.06)";
+        ctx.lineWidth = 1;
+        for (let g = 0; g <= 3; g++) {
+          const val = (g / 3) * minDD;
+          const yy = yDD(val);
+          ctx.beginPath();
+          ctx.moveTo(padL, yy);
+          ctx.lineTo(width - padR, yy);
+          ctx.stroke();
+          ctx.fillStyle = "rgba(160,174,192,0.75)";
+          ctx.font = "10px monospace";
+          ctx.fillText(val.toFixed(1) + "%", 4, yy + 3);
+        }
+
+        // Benchmark underwater fill & line
+        ctx.fillStyle = "rgba(229,72,77,0.16)";
+        ctx.beginPath();
+        ctx.moveTo(xAt(0), padT);
+        pts.forEach((p, i) => ctx.lineTo(xAt(i), yDD(p.benchmark_drawdown_pct)));
+        ctx.lineTo(xAt(pts.length - 1), padT);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = "rgba(229,72,77,0.75)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        pts.forEach((p, i) => {
+          const x = xAt(i), y = yDD(p.benchmark_drawdown_pct);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+
+        // Strategy underwater fill & line
+        ctx.fillStyle = "rgba(59,130,246,0.22)";
+        ctx.beginPath();
+        ctx.moveTo(xAt(0), padT);
+        pts.forEach((p, i) => ctx.lineTo(xAt(i), yDD(p.strategy_drawdown_pct)));
+        ctx.lineTo(xAt(pts.length - 1), padT);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = "#3b82f6";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        pts.forEach((p, i) => {
+          const x = xAt(i), y = yDD(p.strategy_drawdown_pct);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+
+        if (hoverIdx >= 0 && hoverIdx < pts.length) {
+          const hx = xAt(hoverIdx);
+          const hp = pts[hoverIdx];
+          ctx.save();
+          ctx.strokeStyle = "rgba(226,232,240,0.35)";
+          ctx.lineWidth = 1;
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.moveTo(hx, padT);
+          ctx.lineTo(hx, padT + plotH);
+          ctx.stroke();
+          ctx.restore();
+
+          [
+            [yDD(hp.benchmark_drawdown_pct), "#e5484d"],
+            [yDD(hp.strategy_drawdown_pct), "#3b82f6"]
+          ].forEach(([hy, color]) => {
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.arc(hx, hy, 3.5, 0, Math.PI * 2);
+            ctx.fill();
+          });
+        }
+        return;
+      }
+
+      const topH = Math.floor((height - padT - padB) * 0.66);
+      const gapH = 14;
+      const botY = padT + topH + gapH;
+      const botH = height - botY - padB;
+
+      const eqVals = pts.flatMap((p) => [p.strategy_equity, p.benchmark_equity]);
+      const minEq = Math.min(...eqVals) * 0.99;
+      const maxEq = Math.max(...eqVals) * 1.01;
+      const eqSpan = Math.max(1e-6, maxEq - minEq);
+
+      const maxWt = Math.max(100, ...pts.map((p) => p.position_weight_pct));
+      const yEq = (v) => padT + topH - ((v - minEq) / eqSpan) * topH;
+      const yWt = (v) => botY + botH - (Math.max(0, v) / maxWt) * botH;
+
+      ctx.strokeStyle = "rgba(255,255,255,0.06)";
+      ctx.lineWidth = 1;
+      for (let g = 0; g <= 3; g++) {
+        const yy = padT + (g / 3) * topH;
+        ctx.beginPath();
+        ctx.moveTo(padL, yy);
+        ctx.lineTo(width - padR, yy);
+        ctx.stroke();
+        const val = maxEq - (g / 3) * eqSpan;
+        ctx.fillStyle = "rgba(160,174,192,0.75)";
+        ctx.font = "10px monospace";
+        ctx.fillText(val.toFixed(2) + "x", 4, yy + 3);
+      }
+
+      // Benchmark equity
+      ctx.strokeStyle = "rgba(148,163,184,0.65)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      pts.forEach((p, i) => {
+        const x = xAt(i), y = yEq(p.benchmark_equity);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      // Strategy equity
+      ctx.strokeStyle = "#3b82f6";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      pts.forEach((p, i) => {
+        const x = xAt(i), y = yEq(p.strategy_equity);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      // Bottom weight bars/area
+      ctx.fillStyle = "rgba(76,195,138,0.22)";
+      ctx.beginPath();
+      ctx.moveTo(xAt(0), botY + botH);
+      pts.forEach((p, i) => ctx.lineTo(xAt(i), yWt(p.position_weight_pct)));
+      ctx.lineTo(xAt(pts.length - 1), botY + botH);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = "#4cc38a";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      pts.forEach((p, i) => {
+        const x = xAt(i), y = yWt(p.position_weight_pct);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      ctx.fillStyle = "rgba(160,174,192,0.75)";
+      ctx.font = "10px monospace";
+      ctx.fillText("Wt " + Math.round(maxWt) + "%", 4, botY + 10);
+      ctx.fillText("0%", 4, botY + botH);
+
+      if (hoverIdx >= 0 && hoverIdx < pts.length) {
+        const hx = xAt(hoverIdx);
+        const hp = pts[hoverIdx];
+        ctx.save();
+        ctx.strokeStyle = "rgba(226,232,240,0.35)";
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(hx, padT);
+        ctx.lineTo(hx, botY + botH);
+        ctx.stroke();
+        ctx.restore();
+
+        [
+          [yEq(hp.benchmark_equity), "#94a3b8"],
+          [yEq(hp.strategy_equity), "#3b82f6"],
+          [yWt(hp.position_weight_pct), "#4cc38a"]
+        ].forEach(([hy, color]) => {
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.arc(hx, hy, 3.5, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+    }
+
+    (function bindBacktestHover() {
+      const canvas = document.getElementById("backtest-canvas");
+      const tip = document.getElementById("bt-tooltip");
+      if (!canvas || !tip) return;
+      canvas.addEventListener("mousemove", (ev) => {
+        if (!lastBacktestData || !lastBacktestData.points || lastBacktestData.points.length < 2) return;
+        const rect = canvas.getBoundingClientRect();
+        const padL = 52;
+        const padR = 14;
+        const plotW = Math.max(1, rect.width - padL - padR);
+        const relX = Math.max(0, Math.min(plotW, ev.clientX - rect.left - padL));
+        const pts = lastBacktestData.points;
+        const idx = Math.round((relX / plotW) * (pts.length - 1));
+        const p = pts[idx];
+        renderBacktestChart(lastBacktestData, idx);
+
+        const tsLabel = String(p.timestamp).replace("T", " ").slice(0, 16);
+        if (btChartMode === "drawdown") {
+          const saved = Math.abs(p.benchmark_drawdown_pct) - Math.abs(p.strategy_drawdown_pct);
+          tip.innerHTML = `<div style="color:var(--text-muted);margin-bottom:2px;">${tsLabel} UTC</div>`
+            + `<div style="color:#60a5fa;">Strategy DD: ${p.strategy_drawdown_pct.toFixed(2)}%</div>`
+            + `<div style="color:#f87171;">Buy &amp; Hold DD: ${p.benchmark_drawdown_pct.toFixed(2)}%</div>`
+            + `<div style="color:#4cc38a;">Saved: ${saved >= 0 ? "+" : ""}${saved.toFixed(2)}% · Wt ${p.position_weight_pct.toFixed(0)}%</div>`;
+        } else {
+          tip.innerHTML = `<div style="color:var(--text-muted);margin-bottom:2px;">${tsLabel} UTC</div>`
+            + `<div style="color:#60a5fa;">Strategy: ${p.strategy_equity.toFixed(3)}x (DD ${p.strategy_drawdown_pct.toFixed(1)}%)</div>`
+            + `<div style="color:#94a3b8;">Buy &amp; Hold: ${p.benchmark_equity.toFixed(3)}x (DD ${p.benchmark_drawdown_pct.toFixed(1)}%)</div>`
+            + `<div style="color:#4cc38a;">Weight: ${p.position_weight_pct.toFixed(1)}%</div>`;
+        }
+        tip.style.display = "block";
+        const leftPx = Math.min(rect.width - 190, Math.max(12, ev.clientX - rect.left + 14));
+        tip.style.left = `${leftPx}px`;
+        tip.style.top = "34px";
+      });
+      canvas.addEventListener("mouseleave", () => {
+        tip.style.display = "none";
+        if (lastBacktestData) renderBacktestChart(lastBacktestData, -1);
+      });
+    })();
+
+    async function loadBacktestReport() {
+      const model = document.getElementById("model").value;
+      const tv = (Number(document.getElementById("bt-target-vol").value) || 15) / 100.0;
+      const lev = Number(document.getElementById("bt-max-lev").value) || 1.5;
+      const feeVal = document.getElementById("bt-fee-bps").value.trim();
+      const db = Math.max(0, Math.min(50, Number(document.getElementById("bt-deadband").value) || 0)) / 100.0;
+      let url = `/api/v1/backtest/${activeSymbol}?timeframe=${activeTimeframe}&model=${model}&limit=240&target_annual_vol=${tv}&max_leverage=${lev}&rebalance_threshold=${db}`;
+      if (feeVal !== "") url += `&fee_bps=${Number(feeVal)}`;
+      try {
+        const res = await fetch(url);
+        if (!res.ok) return;
+        const data = await res.json();
+        document.getElementById("bt-sharpe").textContent = `${data.strategy_sharpe.toFixed(2)} vs ${data.benchmark_sharpe.toFixed(2)}`;
+        document.getElementById("bt-ret-delta").textContent = `Return: ${data.strategy_total_return_pct.toFixed(1)}% vs B&H ${data.benchmark_total_return_pct.toFixed(1)}%`;
+        document.getElementById("bt-mdd").textContent = `${data.strategy_mdd_pct.toFixed(1)}% vs ${data.benchmark_mdd_pct.toFixed(1)}%`;
+        document.getElementById("bt-mdd-save").textContent = `MDD Reduction: ${data.mdd_reduction_pct >= 0 ? "+" : ""}${data.mdd_reduction_pct.toFixed(1)}%`;
+        document.getElementById("bt-sortino").textContent = data.strategy_sortino.toFixed(2);
+        document.getElementById("bt-obs-meta").textContent = `Bars: ${data.n_obs} (${data.timeframe})`;
+        document.getElementById("bt-turnover").textContent = `${data.annualized_turnover_pct.toFixed(0)}%`;
+        document.getElementById("bt-fee-meta").textContent = `Fee: ${data.fee_bps.toFixed(1)} bps · MaxLev ${data.max_leverage}x · Deadband ${data.rebalance_threshold_pct.toFixed(0)}%`;
+        const pill = document.getElementById("bt-weights-pill");
+        if (data.ensemble_weights) {
+          const txt = Object.entries(data.ensemble_weights).map(([k, v]) => `${k.toUpperCase()} ${(v * 100).toFixed(0)}%`).join(" · ");
+          const aciTxt = data.aci_multiplier != null ? ` | ACI ${data.aci_multiplier.toFixed(2)}x` : "";
+          pill.textContent = `Weights: ${txt}${aciTxt}`;
+        } else {
+          pill.textContent = `Model: ${data.model.toUpperCase()}`;
+        }
+        renderBacktestChart(data);
+      } catch (_) {}
     }
 
     let portfolioLoadedOnce = false;
@@ -1687,6 +2219,22 @@
       btn.addEventListener("click", () => loadPortfolioRisk(btn.dataset.portPreset));
     });
     document.getElementById("port-calc-btn").addEventListener("click", () => loadPortfolioRisk(null));
+    document.getElementById("bt-run-btn").addEventListener("click", () => loadBacktestReport());
+    function setBacktestMode(mode) {
+      btChartMode = mode;
+      document.getElementById("bt-mode-equity").classList.toggle("active", mode === "equity");
+      document.getElementById("bt-mode-dd").classList.toggle("active", mode === "drawdown");
+      document.getElementById("bt-chart-meta").textContent = mode === "equity"
+        ? "Strategy Blue · Buy & Hold Muted · Weight Green"
+        : "Underwater Drawdown: Strategy Blue vs Buy & Hold Red";
+      if (lastBacktestData) renderBacktestChart(lastBacktestData);
+    }
+    document.getElementById("bt-mode-equity").addEventListener("click", () => setBacktestMode("equity"));
+    document.getElementById("bt-mode-dd").addEventListener("click", () => setBacktestMode("drawdown"));
+    window.addEventListener("resize", () => {
+      if (closedSeries.length > 0) renderActiveChart();
+      if (lastBacktestData && !document.getElementById("ws-pane-backtest").hidden) renderBacktestChart(lastBacktestData);
+    });
 
     document.querySelectorAll(".asset-btn").forEach((btn) => {
       btn.addEventListener("click", () => selectAsset(btn.dataset.symbol));
@@ -1732,18 +2280,17 @@
       });
     });
 
-    document.getElementById("tab-candles").addEventListener("click", () => {
-      chartMode = "candles";
-      document.getElementById("tab-candles").classList.add("active");
-      document.getElementById("tab-vol").classList.remove("active");
+    function setChartTab(mode, activeBtnId) {
+      chartMode = mode;
+      ["tab-candles", "tab-vol", "tab-tail"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle("active", id === activeBtnId);
+      });
       renderActiveChart();
-    });
-    document.getElementById("tab-vol").addEventListener("click", () => {
-      chartMode = "vol";
-      document.getElementById("tab-vol").classList.add("active");
-      document.getElementById("tab-candles").classList.remove("active");
-      renderActiveChart();
-    });
+    }
+    document.getElementById("tab-candles").addEventListener("click", () => setChartTab("candles", "tab-candles"));
+    document.getElementById("tab-vol").addEventListener("click", () => setChartTab("vol", "tab-vol"));
+    document.getElementById("tab-tail").addEventListener("click", () => setChartTab("tail", "tab-tail"));
     document.getElementById("model").addEventListener("change", () => loadStaticPanels().then((ok) => { if (ok) connectLiveStreams(feedSeq); }));
     document.getElementById("auto-stream").addEventListener("change", () => connectLiveStreams(feedSeq));
     document.getElementById("refresh").addEventListener("click", () => loadStaticPanels().then((ok) => { if (ok) connectLiveStreams(feedSeq); }));
