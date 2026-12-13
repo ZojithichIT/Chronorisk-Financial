@@ -9,7 +9,7 @@
 [![FastAPI](https://img.shields.io/badge/FastAPI-Live%20Risk%20Desk-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![PyTorch](https://img.shields.io/badge/PyTorch-LSTM-EE4C2C?style=flat-square&logo=pytorch&logoColor=white)](https://pytorch.org/)
 [![LightGBM](https://img.shields.io/badge/LightGBM-Volatility%20Model-2E7D32?style=flat-square)](https://lightgbm.readthedocs.io/)
-[![Tests](https://img.shields.io/badge/pytest-35%2F35%20passed-2EA44F?style=flat-square&logo=pytest&logoColor=white)](tests/)
+[![Tests](https://img.shields.io/badge/pytest-38%2F38%20passed-2EA44F?style=flat-square&logo=pytest&logoColor=white)](tests/)
 [![Docker](https://img.shields.io/badge/Docker-Compose%20Ready-2496ED?style=flat-square&logo=docker&logoColor=white)](docker-compose.yml)
 
 [Overview](#overview) · [Architecture](#system-architecture) · [Benchmarks](#walk-forward-benchmark-results) · [API](#fastapi-endpoints--live-risk-desk) · [Quickstart](#quickstart) · [Structure](#project-structure)
@@ -32,7 +32,8 @@
 | **Portfolio & Tail Risk** | **EWMA Covariance**, **Student-t VaR**, **Tail Risk Histogram**, **Underwater Drawdown** & **3 Stress Scenarios** |
 | **Best Volatility Loss** | **QLIKE = 1.8851** & **RMSE = 0.00280** (`LightGBM + RAG`) |
 | **Best VaR Calibration** | **Kupiec p = 0.846** (`LightGBM + RAG`, `5.07%` Breach) & **p = 0.738** (`LSTM + RAG`) |
-| **Automated CI & Tests** | **GitHub Actions CI** · **35/35 `pytest` Passed (0 warnings)** |
+| **Automated CI & Tests** | **GitHub Actions CI** · **38/38 `pytest` Passed (0 warnings)** |
+| **MLOps & Alerting** | **Background Retrain Hot-Reload** + **Webhook Risk Alerts** (`CHRONORISK_ALERT_WEBHOOK_URL` with cooldown) |
 
 > [!NOTE]
 > **Leakage-Free Design:** All features (`EMA20`, `RSI14`, lagged realized volatility, causal Pattern RAG) are strictly causal, stationarity is verified via Augmented Dickey-Fuller (`ADF`), and cross-validation uses **purged walk-forward splits** so no future bar ever leaks into training or scaling.
@@ -41,9 +42,13 @@
 
 ## Live Risk Desk Showcase
 
-| Live Candlestick Desk, 95% Envelope & RAG Copilot | Multi-Asset Portfolio VaR, Correlation & Stress Test |
+| Live Risk Desk (`Price`, 95% Envelope & Telemetry Rail) | Tail Risk Distribution (`VaR95`, `VaR99` & `CVaR`) |
 | :---: | :---: |
-| ![Live Risk Desk](docs/images/dashboard_live.png) | ![Portfolio & Stress Test](docs/images/dashboard_portfolio.png) |
+| ![Live Risk Desk](docs/images/dashboard_live.png) | ![Tail Risk Histogram](docs/images/dashboard_tail_risk.png) |
+
+| Volatility-Targeted Backtest & Deadband | Multi-Asset Portfolio VaR, Correlation & Stress Test |
+| :---: | :---: |
+| ![Risk Backtest](docs/images/dashboard_backtest.png) | ![Portfolio & Stress Test](docs/images/dashboard_portfolio.png) |
 
 ---
 
@@ -150,6 +155,8 @@ Interactive OpenAPI / Swagger documentation is available at `http://127.0.0.1:80
 | `GET` | `/api/v1/rag/explain/{symbol}` | `timeframe`, `model`, `capital_usd`, `top_k` | Grounded Risk Copilot briefing combining quant + analogs + RSS news (RAG A+B) |
 | `GET/POST` | `/api/v1/portfolio/risk` | `preset`, `capital_usd` / custom `weights` | Multi-asset EWMA Portfolio VaR, correlation matrix & stress tests |
 | `GET` | `/api/v1/monitoring/drift/{symbol}` | `timeframe`, `model`, `limit` | Calibration (Kupiec/Christoffersen) & volatility-shift drift monitor |
+| `POST` | `/api/v1/monitoring/retrain/{symbol}` | `timeframe`, `model` | Trigger background walk-forward retraining & hot-reload artifacts |
+| `GET` | `/api/v1/monitoring/retrain/status` | — | Inspect status of recent background retraining jobs |
 
 <details>
 <summary>Sample API Requests (<code>curl</code>)</summary>
@@ -214,7 +221,7 @@ uvicorn src.api.main:app --host 127.0.0.1 --port 8000
 # Run via Docker Compose
 docker compose up --build
 
-# Run unit, leakage, RAG, portfolio, ensemble & drift tests (35 passed, 0 warnings)
+# Run unit, leakage, RAG, portfolio, ensemble, retrain & alert tests (38 passed, 0 warnings)
 pytest -v
 ```
 
