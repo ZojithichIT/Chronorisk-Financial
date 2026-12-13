@@ -25,11 +25,15 @@ from src.api.schemas.risk import (
     PredictionSeriesResponse,
     RAGAnalogsResponse,
     RAGExplainResponse,
+    RetrainJobItem,
+    RetrainStatusResponse,
     RiskReportResponse,
     StressScenarioItem,
     ValidationReportResponse,
 )
+from src.api.services.alerting import RiskAlertService
 from src.api.services.live_feed import LiveMarketFeed
+from src.api.services.retrain_service import RetrainManager
 from src.api.services.risk_service import (
     InsufficientHistoryError,
     RiskService,
@@ -69,6 +73,26 @@ def _get_news_store(request: Request) -> NewsRAGStore:
         store = NewsRAGStore(cache_path=cache_path)
         request.app.state.news_store = store
     return store
+
+
+def _get_alert_service(request: Request) -> RiskAlertService:
+    svc = getattr(request.app.state, "alert_service", None)
+    if svc is None:
+        settings = get_settings()
+        svc = RiskAlertService(
+            webhook_url=settings.alert_webhook_url,
+            cooldown_seconds=settings.alert_cooldown_seconds,
+        )
+        request.app.state.alert_service = svc
+    return svc
+
+
+def _get_retrain_manager(request: Request) -> RetrainManager:
+    mgr = getattr(request.app.state, "retrain_manager", None)
+    if mgr is None:
+        mgr = RetrainManager()
+        request.app.state.retrain_manager = mgr
+    return mgr
 
 
 def _build_live_tick(
@@ -309,8 +333,9 @@ def get_live_tick(
     """Poll latest exchange bar, persist closed candles, and return live forecast snapshot."""
     service = _get_service(request)
     feed = _get_live_feed(request)
+    alert_service = _get_alert_service(request)
     try:
-        return _build_live_tick(
+        tick = _build_live_tick(
             service=service,
             feed=feed,
             symbol=symbol,
@@ -322,6 +347,18 @@ def get_live_tick(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except InsufficientHistoryError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    if tick.live_var_99_breach or tick.live_var_95_breach:
+        level = "99%" if tick.live_var_99_breach else "95%"
+        alert_service.notify(
+            symbol=tick.symbol,
+            alert_type="var_breach",
+            severity="critical" if tick.live_var_99_breach else "warning",
+            title=f"Live VaR {level} Breach",
+            message=f"Return {tick.live_bar_return_pct:.2f}% breached {level} VaR ({timeframe}, {model}).",
+            metadata={"live_price": tick.live_price, "var_95_pct": tick.var_95_pct, "var_99_pct": tick.var_99_pct},
+        )
+    return tick
 
 
 @router.get("/api/v1/stream/{symbol}", tags=["live"])
@@ -535,6 +572,15 @@ def get_model_drift(
         model_item=target_item,
         recent_returns=recent_rets,
     )
+    if assessment.status == "RETRAIN_RECOMMENDED":
+        _get_alert_service(request).notify(
+            symbol=assessment.symbol,
+            alert_type="model_drift",
+            severity="warning",
+            title="Model Drift Retrain Recommended",
+            message=assessment.recommendation,
+            metadata={"vol_shift_ratio": assessment.vol_shift_ratio, "model": assessment.model},
+        )
     return DriftReportResponse(
         symbol=assessment.symbol,
         timeframe=assessment.timeframe,
@@ -546,4 +592,60 @@ def get_model_drift(
         qlike_vol=assessment.qlike_vol,
         alerts=assessment.alerts,
         recommendation=assessment.recommendation,
+    )
+
+
+@router.post("/api/v1/monitoring/retrain/{symbol}", response_model=RetrainJobItem, tags=["monitoring"])
+def trigger_model_retrain(
+    symbol: str,
+    request: Request,
+    timeframe: str = Query(default="15m"),
+    model: str = Query(default="all"),
+) -> RetrainJobItem:
+    """Trigger background walk-forward retraining and hot-reload artifacts on completion."""
+    service = _get_service(request)
+    manager = _get_retrain_manager(request)
+    resolved_symbol = _normalize_api_symbol(symbol)
+    raw_df = load_from_parquet(resolved_symbol, timeframe, raw_dir=service.raw_dir)
+    if raw_df.empty:
+        raise HTTPException(status_code=404, detail=f"No raw data found for {resolved_symbol} ({timeframe}).")
+
+    rec, started = manager.trigger(
+        symbol=resolved_symbol,
+        timeframe=timeframe,
+        model=model,
+        service=service,
+    )
+    return RetrainJobItem(
+        job_id=rec.job_id,
+        symbol=rec.symbol,
+        timeframe=rec.timeframe,
+        model=rec.model,
+        status=rec.status,
+        started_at=rec.started_at,
+        finished_at=rec.finished_at,
+        message=rec.message,
+        started=started,
+    )
+
+
+@router.get("/api/v1/monitoring/retrain/status", response_model=RetrainStatusResponse, tags=["monitoring"])
+def get_retrain_status(request: Request) -> RetrainStatusResponse:
+    """Return status of recent background retraining jobs."""
+    manager = _get_retrain_manager(request)
+    return RetrainStatusResponse(
+        jobs=[
+            RetrainJobItem(
+                job_id=j.job_id,
+                symbol=j.symbol,
+                timeframe=j.timeframe,
+                model=j.model,
+                status=j.status,
+                started_at=j.started_at,
+                finished_at=j.finished_at,
+                message=j.message,
+                started=j.status == "running",
+            )
+            for j in manager.list_jobs()
+        ]
     )

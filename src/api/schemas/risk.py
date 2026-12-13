@@ -311,3 +311,23 @@ class BacktestReportResponse(BaseModel):
     aci_multiplier: float | None = None
     ensemble_weights: dict[str, float] | None = None
     points: list[BacktestPoint]
+
+
+class RetrainJobItem(BaseModel):
+    """Status of a background walk-forward model retraining job."""
+
+    job_id: str
+    symbol: str
+    timeframe: str
+    model: str
+    status: str
+    started_at: datetime
+    finished_at: datetime | None = None
+    message: str
+    started: bool = True
+
+
+class RetrainStatusResponse(BaseModel):
+    """Recent background retraining jobs."""
+
+    jobs: list[RetrainJobItem]

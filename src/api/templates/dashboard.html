@@ -797,7 +797,10 @@
               <span id="drift-badge" style="padding:3px 9px;border-radius:999px;font-size:11px;font-weight:600;border:1px solid var(--hairline-strong);color:var(--positive);">HEALTHY</span>
               <span id="drift-reason" style="font-size:12px;color:var(--text-secondary);">Checking drift metrics...</span>
             </div>
-            <span id="drift-vol-ratio" class="mono-meta">Vol shift: —</span>
+            <div style="display:flex;align-items:center;gap:10px;">
+              <span id="drift-vol-ratio" class="mono-meta">Vol shift: —</span>
+              <button type="button" id="drift-retrain-btn" class="cmd-refresh" style="height:26px;font-size:11px;padding:0 10px;">Retrain</button>
+            </div>
           </div>
           <div style="margin-bottom:8px;">
             <span class="mono-meta">Last 240 closed bars · Target VaR95 breach ~5.0% · Kupiec p &ge; 0.05 = PASS</span>
@@ -2219,6 +2222,36 @@
       btn.addEventListener("click", () => loadPortfolioRisk(btn.dataset.portPreset));
     });
     document.getElementById("port-calc-btn").addEventListener("click", () => loadPortfolioRisk(null));
+    document.getElementById("drift-retrain-btn").addEventListener("click", async () => {
+      const btn = document.getElementById("drift-retrain-btn");
+      const model = document.getElementById("model").value;
+      btn.disabled = true;
+      btn.textContent = "Retraining...";
+      try {
+        const res = await fetch(`/api/v1/monitoring/retrain/${activeSymbol}?timeframe=${activeTimeframe}&model=${model}`, { method: "POST" });
+        if (!res.ok) throw new Error("Retrain failed");
+        const job = await res.json();
+        const timer = setInterval(async () => {
+          try {
+            const stRes = await fetch("/api/v1/monitoring/retrain/status");
+            if (!stRes.ok) return;
+            const st = await stRes.json();
+            const cur = (st.jobs || []).find((j) => j.job_id === job.job_id);
+            if (cur && cur.status !== "running") {
+              clearInterval(timer);
+              btn.disabled = false;
+              btn.textContent = cur.status === "completed" ? "Retrain" : "Retry";
+              document.getElementById("drift-reason").textContent = cur.message;
+              if (cur.status === "completed") loadStaticPanels();
+            }
+          } catch (_) {}
+        }, 3000);
+      } catch (_) {
+        btn.disabled = false;
+        btn.textContent = "Retrain";
+      }
+    });
+
     document.getElementById("bt-run-btn").addEventListener("click", () => loadBacktestReport());
     function setBacktestMode(mode) {
       btChartMode = mode;

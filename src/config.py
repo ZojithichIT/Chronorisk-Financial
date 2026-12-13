@@ -49,6 +49,8 @@ class Settings(BaseSettings):
 
     project_root: Path = Field(default=_PROJECT_ROOT)
     database_url: str | None = Field(default=None)
+    alert_webhook_url: str | None = Field(default=None)
+    alert_cooldown_seconds: int = Field(default=900, ge=0)
     default_exchange: str = Field(default="binance")
     log_level: str = Field(default="INFO")
     seed: int = Field(default=42)
