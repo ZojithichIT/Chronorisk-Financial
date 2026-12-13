@@ -7,6 +7,7 @@ __pycache__/
 htmlcov/
 .env
 data/raw/*.parquet
+data/raw/news_cache.json
 data/processed/*.parquet
 data/processed/*.csv
 artifacts/
