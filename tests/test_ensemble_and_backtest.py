@@ -62,6 +62,12 @@ def test_ensemble_adaptive_breach_multiplier() -> None:
     assert out.adaptive_multipliers[13] < out.adaptive_multipliers[12]
     assert out.adaptive_multipliers[14] < out.adaptive_multipliers[13]
 
+    # Upside shock (> 2.5 sigma) also triggers shock_boost without a downside breach
+    returns_upshock = np.full(n_obs, 0.001)
+    returns_upshock[15] = 0.08
+    out_up = combine_causal_volatility_ensemble(returns_upshock, model_mu, model_sigma, config=cfg)
+    assert out_up.adaptive_multipliers[15] > out_up.adaptive_multipliers[14]
+
 
 def _setup_temp_ensemble_service(tmp_path: Path) -> RiskService:
     raw_dir = tmp_path / "raw"

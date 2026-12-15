@@ -267,6 +267,16 @@ class RiskService:
         sig_arr = np.array([sigma_val], dtype=np.float64)
         var95 = float(compute_parametric_var(mu_arr, sig_arr, alpha=0.95)[0])
         var99 = float(compute_parametric_var(mu_arr, sig_arr, alpha=0.99)[0])
+        try:
+            df_raw = load_from_parquet(_normalize_api_symbol(symbol), timeframe, raw_dir=self.raw_dir)
+            if len(df_raw) >= 40:
+                recent_rets = np.log(df_raw["close"].astype(float) / df_raw["close"].astype(float).shift(1)).dropna().to_numpy()[-240:]
+                est_df = estimate_student_t_df(recent_rets)
+                if est_df < 15.0:
+                    t_var99 = float(compute_student_t_var(mu_arr, sig_arr, df=est_df, alpha=0.99)[0])
+                    var99 = max(var99, t_var99)
+        except Exception:
+            pass
 
         cvar95 = float(-mu_val + sigma_val * (norm.pdf(norm.ppf(0.05)) / 0.05))
         cvar99 = float(-mu_val + sigma_val * (norm.pdf(norm.ppf(0.01)) / 0.01))

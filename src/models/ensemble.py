@@ -14,8 +14,11 @@ class EnsembleConfig:
     window: int = 60
     temperature: float = 2.0
     min_weight: float = 0.05
+    qlike_half_life: float = 15.0
     aci_eta: float = 0.15
     target_breach_rate: float = 0.05
+    shock_z_threshold: float = 2.5
+    shock_boost: float = 0.08
     max_multiplier: float = 2.20
     min_multiplier: float = 0.55
     var_z: float = 1.6448536269514722
@@ -78,7 +81,11 @@ def combine_causal_volatility_ensemble(
             realized_var = np.maximum(returns[start + 1 : t + 1] ** 2, 1e-12)
             pred_var = np.maximum(sig_mat[:, start:t] ** 2, 1e-12)
             ratio = realized_var[None, :] / pred_var
-            ql = np.mean(ratio - np.log(ratio) - 1.0, axis=1)
+            win_len = len(realized_var)
+            ages = np.arange(win_len - 1, -1, -1, dtype=np.float64)
+            decay_w = np.exp(-np.log(2.0) * ages / max(cfg.qlike_half_life, 1.0))
+            decay_w /= float(np.sum(decay_w))
+            ql = np.sum((ratio - np.log(ratio) - 1.0) * decay_w[None, :], axis=1)
             ql = np.nan_to_num(ql, nan=1e6, posinf=1e6, neginf=1e6)
             min_ql = float(np.min(ql))
             raw_w = np.exp(-cfg.temperature * (ql - min_ql))
@@ -91,9 +98,13 @@ def combine_causal_volatility_ensemble(
         if t >= 1:
             prev_var95 = -mu_ens[t - 1] + cfg.var_z * sigma_ens[t - 1]
             breached = 1.0 if returns[t] < -prev_var95 else 0.0
+            shock = abs(returns[t] - mu_ens[t - 1]) > cfg.shock_z_threshold * sigma_ens[t - 1]
+            step_adj = cfg.aci_eta * (breached - cfg.target_breach_rate)
+            if shock and breached == 0.0:
+                step_adj += cfg.shock_boost
             mult = float(
                 np.clip(
-                    mult * np.exp(cfg.aci_eta * (breached - cfg.target_breach_rate)),
+                    mult * np.exp(step_adj),
                     cfg.min_multiplier,
                     cfg.max_multiplier,
                 )
