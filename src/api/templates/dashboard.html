@@ -1128,8 +1128,10 @@
       pill.style.color = c;
       pill.style.borderColor = c;
 
+      const hcTxt = rag.event_haircut_pct > 0 ? ` · Haircut -${rag.event_haircut_pct.toFixed(0)}%` : "";
+      const csTxt = rag.analog_consensus_pct != null ? ` · Consensus ${rag.analog_consensus_pct.toFixed(0)}%` : "";
       document.getElementById("rag-meta").textContent =
-        `Sentiment ${rag.headline_sentiment >= 0 ? "+" : ""}${rag.headline_sentiment.toFixed(2)} · Event Risk ${rag.macro_event_risk.toFixed(2)}`;
+        `Sentiment ${rag.headline_sentiment >= 0 ? "+" : ""}${rag.headline_sentiment.toFixed(2)} · Event Risk ${rag.macro_event_risk.toFixed(2)}${csTxt}${hcTxt}`;
       document.getElementById("rag-summary").textContent = rag.summary;
       document.getElementById("rag-guidance").textContent = `Guidance: ${rag.actionable_guidance}`;
 

@@ -146,3 +146,25 @@ def test_news_store_precomputed_tfidf_and_vietnamese_fpt() -> None:
     res_fpt = store.retrieve(query="FPT vnindex lãi suất", symbol="FPT", as_of_utc=t0, top_k=2)
     assert res_fpt[0].source == "CafeF VN"
     assert id(store._vectorizer) == vec_id  # Reused cached vectorizer without refitting
+
+
+def test_news_store_bigrams_negation_and_time_decay() -> None:
+    from src.rag.news_store import score_headline
+
+    s_cut, _ = score_headline("Fed rate cut sparks massive ETF inflow")
+    s_hike, r_hike = score_headline("Fed rate hike triggers flash crash")
+    s_neg, _ = score_headline("Bitcoin outlook is not bullish today")
+    assert s_cut > 0.0
+    assert s_hike < 0.0 and r_hike >= 0.5
+    assert s_neg < 0.0
+
+    t0 = pd.Timestamp("2026-12-10T12:00:00Z")
+    docs = [
+        NewsDocument("Bitcoin ETF inflow surges on macro easing", "New Desk", "https://example.com/1", t0 - pd.Timedelta(hours=1), 0.7, 0.4),
+        NewsDocument("Bitcoin ETF inflow surges on macro easing", "Old Desk", "https://example.com/2", t0 - pd.Timedelta(hours=72), 0.7, 0.4),
+    ]
+    store = NewsRAGStore(enable_network=False)
+    store.add_documents(docs)
+    res = store.retrieve(query="bitcoin etf inflow", symbol="BTC/USDT", as_of_utc=t0, top_k=2)
+    assert res[0].source == "New Desk"
+    assert res[0].relevance_score > res[1].relevance_score

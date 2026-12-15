@@ -484,6 +484,8 @@ def get_rag_explain(
         risk_level=briefing.risk_level,
         headline_sentiment=briefing.headline_sentiment,
         macro_event_risk=briefing.macro_event_risk,
+        analog_consensus_pct=briefing.analog_consensus_pct,
+        event_haircut_pct=briefing.event_haircut_pct,
         summary=briefing.summary,
         drivers=briefing.drivers,
         actionable_guidance=briefing.actionable_guidance,

@@ -221,6 +221,12 @@ def find_top_historical_analogs(
             return cached
 
     mat, _ = extract_state_matrix(df_feat)
+    if "rv_4" in df_feat.columns and "rv_21" in df_feat.columns:
+        rv4 = df_feat["rv_4"].to_numpy(dtype=np.float64)
+        rv21 = np.maximum(df_feat["rv_21"].to_numpy(dtype=np.float64), 1e-6)
+        vol_accel = np.clip(np.nan_to_num(rv4 / rv21, nan=1.0), 0.2, 5.0)[:, None]
+        mat = np.hstack([mat, vol_accel])
+
     n_total = len(df_feat)
     bank_end = n_total - horizon - 1
     if bank_end < min_history:
@@ -233,7 +239,10 @@ def find_top_historical_analogs(
 
     bank_norm = _l2_normalize_rows(bank_scaled)
     query_norm = _l2_normalize_rows(query_scaled)[0]
-    sims = bank_norm @ query_norm
+    raw_sims = bank_norm @ query_norm
+    age_bars = np.arange(len(raw_sims) - 1, -1, -1, dtype=np.float64)
+    recency_boost = 0.08 * np.exp(-age_bars / 500.0)
+    sims = np.clip(raw_sims + recency_boost, 0.0, 1.0)
 
     k = min(top_k, len(sims))
     top_local = np.argsort(sims)[::-1][:k]

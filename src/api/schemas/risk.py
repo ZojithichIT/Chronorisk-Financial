@@ -209,6 +209,8 @@ class RAGExplainResponse(BaseModel):
     risk_level: str
     headline_sentiment: float
     macro_event_risk: float
+    analog_consensus_pct: float = 0.0
+    event_haircut_pct: float = 0.0
     summary: str
     drivers: list[str]
     actionable_guidance: str

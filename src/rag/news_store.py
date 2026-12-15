@@ -45,8 +45,33 @@ _EVENT_RISK_WORDS = {
     "fomc", "fed", "cpi", "ppi", "nfp", "payroll", "rate", "rates", "sec", "etf",
     "tariff", "tariffs", "liquidation", "liquidations", "hack", "exploit", "halving",
     "expiry", "options", "geopolitical", "inflation", "earnings", "treasury",
-    "lãi", "suất", "tỷ", "giá", "vnindex", "fpt", "fed", "nhnn",
+    "lãi", "suất", "tỷ", "giá", "vnindex", "fpt", "nhnn",
 }
+
+_POS_PHRASES: tuple[str, ...] = (
+    "rate cut",
+    "etf inflow",
+    "etf inflows",
+    "short squeeze",
+    "all time high",
+    "all-time high",
+    "mua ròng",
+    "lãi suất giảm",
+    "tăng trưởng mạnh",
+)
+_NEG_PHRASES: tuple[str, ...] = (
+    "rate hike",
+    "etf outflow",
+    "etf outflows",
+    "flash crash",
+    "bank run",
+    "margin call",
+    "black swan",
+    "bán ròng",
+    "lãi suất tăng",
+    "thủng đáy",
+)
+_NEGATION_WORDS = {"not", "no", "never", "without", "fails", "failed", "unlikely", "không", "chưa"}
 
 
 @dataclass(frozen=True)
@@ -64,13 +89,39 @@ class NewsDocument:
 
 def score_headline(title: str) -> tuple[float, float]:
     """Score a financial headline into (sentiment_score in [-1, 1], event_risk_score in [0, 1])."""
-    tokens = {tok.strip(".,:;!?()[]{}\"'").lower() for tok in title.split()}
-    pos = len(tokens & _POS_WORDS)
-    neg = len(tokens & _NEG_WORDS)
+    lower = title.lower()
+    raw_tokens = [tok.strip(".,:;!?()[]{}\"'") for tok in lower.split()]
+    tokens = {tok for tok in raw_tokens if tok}
+
+    pos = 0
+    neg = 0
+    for idx, tok in enumerate(raw_tokens):
+        if not tok:
+            continue
+        window_prev = raw_tokens[max(0, idx - 2) : idx]
+        negated = any(prev in _NEGATION_WORDS for prev in window_prev)
+        if tok in _POS_WORDS:
+            if negated:
+                neg += 1
+            else:
+                pos += 1
+        elif tok in _NEG_WORDS:
+            if negated:
+                pos += 1
+            else:
+                neg += 1
+
+    for phrase in _POS_PHRASES:
+        if phrase in lower:
+            pos += 2
+    for phrase in _NEG_PHRASES:
+        if phrase in lower:
+            neg += 2
+
     raw_sent = (pos - neg) / max(pos + neg, 1)
     sentiment = float(np.clip(raw_sent, -1.0, 1.0))
 
-    risk_hits = len(tokens & _EVENT_RISK_WORDS)
+    risk_hits = len(tokens & _EVENT_RISK_WORDS) + sum(1 for p in _NEG_PHRASES if p in lower)
     event_risk = float(np.clip(0.15 + 0.25 * risk_hits + (0.15 if neg > pos else 0.0), 0.0, 1.0))
     return round(sentiment, 3), round(event_risk, 3)
 
@@ -280,15 +331,26 @@ class NewsRAGStore:
             sym_tokens.extend(["solana", "crypto"])
         elif "QQQ" in sym_clean:
             sym_tokens.extend(["nasdaq", "tech"])
+        elif "SPY" in sym_clean:
+            sym_tokens.extend(["s&p", "sp500", "equities", "fed"])
         elif "FPT" in sym_clean:
             sym_tokens.extend(["fpt", "vietnam", "vnindex", "vn-index"])
+
+        ref_ts = (
+            (pd.Timestamp(as_of_utc).tz_localize("UTC") if pd.Timestamp(as_of_utc).tzinfo is None else pd.Timestamp(as_of_utc).tz_convert("UTC"))
+            if as_of_utc is not None
+            else pd.Timestamp.now(tz="UTC")
+        )
+        half_life_h = 24.0 if "/" in symbol else 72.0
 
         scored: list[NewsDocument] = []
         for pos, orig_i in enumerate(eligible_idx):
             doc = corpus[orig_i]
             lower_title = doc.title.lower()
             boost = 0.25 if any(tok in lower_title for tok in sym_tokens) else 0.0
-            rel = round(float(sims[pos]) + boost, 4)
+            age_hours = max(0.0, (ref_ts - doc.published_utc).total_seconds() / 3600.0)
+            recency_factor = 0.5 + 0.5 * float(np.exp(-np.log(2.0) * age_hours / half_life_h))
+            rel = round((float(sims[pos]) + boost) * recency_factor, 4)
             scored.append(
                 NewsDocument(
                     title=doc.title,
