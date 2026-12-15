@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from src.api.main import app
 from src.api.services.risk_service import RiskService
-from src.evaluation.portfolio_risk import PORTFOLIO_PRESETS, compute_portfolio_risk
+from src.evaluation.portfolio_risk import PORTFOLIO_PRESETS, compute_portfolio_risk, optimize_portfolio_weights
 from src.evaluation.risk_metrics import (
     christoffersen_independence_test,
     compute_parametric_var,
@@ -99,3 +99,43 @@ def test_portfolio_risk_engine_and_endpoints(tmp_path: Path) -> None:
         )
         assert post_res.status_code == 200
         assert len(post_res.json()["symbols"]) == 2
+
+
+def test_portfolio_optimizer_risk_parity_and_min_var(tmp_path: Path) -> None:
+    """Risk Parity equalizes risk contribution and Min Variance lowers portfolio volatility."""
+    raw_dir = tmp_path / "raw"
+    artifacts_dir = tmp_path / "artifacts"
+    artifacts_dir.mkdir(parents=True, exist_ok=True)
+
+    symbols = ["BTC/USDT", "ETH/USDT", "SOL/USDT", "SPY", "QQQ", "FPT"]
+    for idx, sym in enumerate(symbols):
+        vol = 0.04 if "/" in sym else 0.01
+        df = _make_daily_ohlcv(sym, n_bars=90, seed=50 + idx, vol=vol)
+        save_to_parquet(df, symbol=sym, timeframe="1d", raw_dir=raw_dir)
+
+    eq_weights = {s: 1.0 / len(symbols) for s in symbols}
+    eq_summary = compute_portfolio_risk(weights=eq_weights, raw_dir=raw_dir)
+    rp_weights = optimize_portfolio_weights(symbols, method="risk_parity", raw_dir=raw_dir)
+    rp_summary = compute_portfolio_risk(weights=rp_weights, raw_dir=raw_dir)
+    mv_weights = optimize_portfolio_weights(symbols, method="min_var", raw_dir=raw_dir)
+    mv_summary = compute_portfolio_risk(weights=mv_weights, raw_dir=raw_dir)
+
+    assert abs(sum(rp_weights.values()) - 1.0) < 1e-3
+    assert abs(sum(mv_weights.values()) - 1.0) < 1e-3
+
+    eq_rc_std = float(np.std([c.risk_contribution_pct for c in eq_summary.contributions]))
+    rp_rc_std = float(np.std([c.risk_contribution_pct for c in rp_summary.contributions]))
+    assert rp_rc_std < eq_rc_std
+    assert mv_summary.portfolio_daily_vol_pct <= eq_summary.portfolio_daily_vol_pct
+
+    with TestClient(app) as client:
+        svc = RiskService(artifacts_dir=artifacts_dir, raw_dir=raw_dir)
+        app.state.risk_service = svc
+
+        rp_res = client.get("/api/v1/portfolio/optimize?method=risk_parity&capital_usd=10000")
+        assert rp_res.status_code == 200
+        assert abs(sum(rp_res.json()["weights"].values()) - 1.0) < 1e-3
+
+        mv_res = client.get("/api/v1/portfolio/optimize?method=min_var&capital_usd=10000")
+        assert mv_res.status_code == 200
+        assert abs(sum(mv_res.json()["weights"].values()) - 1.0) < 1e-3

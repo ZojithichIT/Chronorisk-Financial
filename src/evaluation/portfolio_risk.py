@@ -8,6 +8,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from scipy.optimize import minimize
 from scipy.stats import norm, t as student_t
 
 from src.evaluation.risk_metrics import estimate_student_t_df
@@ -235,3 +236,74 @@ def compute_portfolio_risk(
         contributions=contributions,
         stress_tests=stress_tests,
     )
+
+
+def optimize_portfolio_weights(
+    symbols: Sequence[str],
+    method: str = "risk_parity",
+    raw_dir: Path | None = None,
+    lam: float = 0.94,
+    min_weight: float = 0.02,
+    max_weight: float = 0.60,
+) -> dict[str, float]:
+    """Compute causal EWMA Risk Parity, Minimum Variance, or Inverse-Volatility weights."""
+    valid_methods = {"risk_parity", "min_var", "inverse_vol"}
+    if method not in valid_methods:
+        raise ValueError(f"Unknown optimization method {method!r}. Expected one of {sorted(valid_methods)}.")
+
+    ordered_symbols = list(dict.fromkeys(symbols))
+    n_assets = len(ordered_symbols)
+    if n_assets < 2:
+        raise ValueError("Portfolio optimization requires at least 2 distinct symbols.")
+
+    returns_df = load_aligned_daily_returns(ordered_symbols, raw_dir=raw_dir)
+    cov, _ = compute_ewma_covariance(returns_df, lam=lam)
+
+    inv_vol = 1.0 / np.sqrt(np.maximum(np.diag(cov), 1e-12))
+    w0 = inv_vol / float(np.sum(inv_vol))
+
+    lo = min(min_weight, 1.0 / n_assets)
+    hi = max(max_weight, 1.0 / n_assets)
+    bounds = [(lo, hi)] * n_assets
+    constraints = [{"type": "eq", "fun": lambda w: float(np.sum(w) - 1.0)}]
+
+    if method == "inverse_vol":
+        w_opt = np.clip(w0, lo, hi)
+        w_opt = w_opt / float(np.sum(w_opt))
+    elif method == "min_var":
+        res = minimize(
+            lambda w: float(w @ cov @ w) * 1e4,
+            x0=w0,
+            method="SLSQP",
+            bounds=bounds,
+            constraints=constraints,
+            options={"ftol": 1e-10, "maxiter": 300},
+        )
+        w_opt = np.clip(res.x if res.success else w0, lo, hi)
+        w_opt = w_opt / float(np.sum(w_opt))
+    else:
+        target_share = 1.0 / n_assets
+
+        def _risk_parity_obj(w: np.ndarray) -> float:
+            port_var = max(float(w @ cov @ w), 1e-12)
+            rc_share = (w * (cov @ w)) / port_var
+            return float(np.sum((rc_share - target_share) ** 2)) * 1e4
+
+        res = minimize(
+            _risk_parity_obj,
+            x0=w0,
+            method="SLSQP",
+            bounds=bounds,
+            constraints=constraints,
+            options={"ftol": 1e-10, "maxiter": 400},
+        )
+        w_opt = np.clip(res.x if res.success else w0, lo, hi)
+        w_opt = w_opt / float(np.sum(w_opt))
+
+    rounded = [round(float(w_opt[i]), 4) for i in range(n_assets)]
+    diff = round(1.0 - sum(rounded), 4)
+    if diff != 0.0:
+        max_idx = int(np.argmax(rounded))
+        rounded[max_idx] = round(rounded[max_idx] + diff, 4)
+
+    return {sym: rounded[idx] for idx, sym in enumerate(ordered_symbols)}

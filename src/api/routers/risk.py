@@ -20,6 +20,7 @@ from src.api.schemas.risk import (
     LiveTickResponse,
     NewsItem,
     PortfolioAssetContribution,
+    PortfolioOptimizeResponse,
     PortfolioRiskRequest,
     PortfolioRiskResponse,
     PredictionSeriesResponse,
@@ -42,7 +43,12 @@ from src.api.services.risk_service import (
 )
 from src.config import get_settings
 from src.evaluation.drift_monitor import assess_model_drift
-from src.evaluation.portfolio_risk import PORTFOLIO_PRESETS, PortfolioRiskSummary, compute_portfolio_risk
+from src.evaluation.portfolio_risk import (
+    PORTFOLIO_PRESETS,
+    PortfolioRiskSummary,
+    compute_portfolio_risk,
+    optimize_portfolio_weights,
+)
 from src.features.engineering import build_features
 from src.ingestion.storage import load_from_parquet
 from src.rag.copilot import RiskCopilot
@@ -540,6 +546,39 @@ def post_portfolio_risk_custom(
     except (FileNotFoundError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return _to_portfolio_response(summary)
+
+
+@router.get("/api/v1/portfolio/optimize", response_model=PortfolioOptimizeResponse, tags=["portfolio"])
+def get_portfolio_optimize(
+    request: Request,
+    method: str = Query(default="risk_parity"),
+    symbols: str | None = Query(default=None),
+    capital_usd: float = Query(default=10_000.0, gt=0.0),
+) -> PortfolioOptimizeResponse:
+    """Optimize portfolio weights via causal EWMA Risk Parity or Minimum Variance."""
+    service = _get_service(request)
+    if symbols:
+        sym_list = [_normalize_api_symbol(s) for s in symbols.split(",") if s.strip()]
+    else:
+        sym_list = list(PORTFOLIO_PRESETS["all_weather"].keys())
+    try:
+        opt_weights = optimize_portfolio_weights(
+            symbols=sym_list,
+            method=method,
+            raw_dir=service.raw_dir,
+        )
+        summary = compute_portfolio_risk(
+            weights=opt_weights,
+            capital_usd=capital_usd,
+            raw_dir=service.raw_dir,
+        )
+    except (FileNotFoundError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return PortfolioOptimizeResponse(
+        method=method,
+        weights=opt_weights,
+        summary=_to_portfolio_response(summary),
+    )
 
 
 @router.get("/api/v1/monitoring/drift/{symbol}", response_model=DriftReportResponse, tags=["monitoring"])

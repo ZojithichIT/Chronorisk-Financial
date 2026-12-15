@@ -331,3 +331,11 @@ class RetrainStatusResponse(BaseModel):
     """Recent background retraining jobs."""
 
     jobs: list[RetrainJobItem]
+
+
+class PortfolioOptimizeResponse(BaseModel):
+    """Optimized multi-asset portfolio weights and resulting risk summary."""
+
+    method: str
+    weights: dict[str, float]
+    summary: PortfolioRiskResponse
