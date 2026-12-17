@@ -95,6 +95,41 @@ class PortfolioRiskSummary:
     correlation_matrix: list[list[float]]
     contributions: list[AssetRiskBreakdown]
     stress_tests: list[StressScenarioResult]
+    short_term_avg_corr: float = 0.0
+    baseline_avg_corr: float = 0.0
+    contagion_status: str = "NORMAL"
+
+
+@dataclass(frozen=True)
+class BetaShockAssetImpact:
+    """Conditional beta-propagated shock impact for a single portfolio asset."""
+
+    symbol: str
+    weight_pct: float
+    conditional_beta: float
+    implied_shock_pct: float
+    impact_usd: float
+
+
+@dataclass(frozen=True)
+class BetaShockResult:
+    """Portfolio-wide stress outcome under a beta-propagated single-asset shock."""
+
+    driver_symbol: str
+    driver_shock_pct: float
+    capital_usd: float
+    portfolio_loss_pct: float
+    portfolio_loss_usd: float
+    assets: list[BetaShockAssetImpact]
+
+
+def _avg_off_diagonal_corr(corr: np.ndarray) -> float:
+    """Return mean off-diagonal correlation across assets."""
+    n = corr.shape[0]
+    if n < 2:
+        return 0.0
+    mask = ~np.eye(n, dtype=bool)
+    return float(np.mean(corr[mask]))
 
 
 def load_aligned_daily_returns(
@@ -173,6 +208,17 @@ def compute_portfolio_risk(
 
     returns_df = load_aligned_daily_returns(symbols, raw_dir=raw_dir)
     cov, corr = compute_ewma_covariance(returns_df, lam=lam)
+    _, short_corr = compute_ewma_covariance(returns_df, lam=0.85)
+    _, base_corr = compute_ewma_covariance(returns_df, lam=0.97)
+    short_avg_corr = _avg_off_diagonal_corr(short_corr)
+    base_avg_corr = _avg_off_diagonal_corr(base_corr)
+    corr_delta = short_avg_corr - base_avg_corr
+    if corr_delta > 0.15:
+        contagion_status = "CONTAGION_SPIKE"
+    elif corr_delta < -0.15:
+        contagion_status = "DECORRELATED"
+    else:
+        contagion_status = "NORMAL"
 
     port_ret_hist = returns_df.to_numpy(dtype=np.float64) @ w_vec
     est_df = estimate_student_t_df(port_ret_hist)
@@ -235,6 +281,66 @@ def compute_portfolio_risk(
         correlation_matrix=[[round(float(val), 3) for val in row] for row in corr],
         contributions=contributions,
         stress_tests=stress_tests,
+        short_term_avg_corr=round(short_avg_corr, 3),
+        baseline_avg_corr=round(base_avg_corr, 3),
+        contagion_status=contagion_status,
+    )
+
+
+def simulate_beta_shock(
+    weights: dict[str, float],
+    driver_symbol: str,
+    shock_pct: float,
+    capital_usd: float = 10_000.0,
+    lam: float = 0.94,
+    raw_dir: Path | None = None,
+    returns_df: pd.DataFrame | None = None,
+) -> BetaShockResult:
+    """Propagate a hypothetical driver shock across portfolio assets via EWMA conditional beta."""
+    clean_weights = {k: float(v) for k, v in weights.items() if float(v) > 0.0}
+    if not clean_weights:
+        raise ValueError("Portfolio weights must contain at least one positive allocation.")
+
+    total_w = sum(clean_weights.values())
+    norm_weights = {k: v / total_w for k, v in clean_weights.items()}
+    symbols = list(norm_weights.keys())
+    if driver_symbol not in symbols:
+        symbols.append(driver_symbol)
+        norm_weights[driver_symbol] = 0.0
+
+    aligned = returns_df[symbols] if returns_df is not None else load_aligned_daily_returns(symbols, raw_dir=raw_dir)
+    cov, _ = compute_ewma_covariance(aligned, lam=lam)
+
+    d_idx = symbols.index(driver_symbol)
+    driver_var = max(float(cov[d_idx, d_idx]), 1e-12)
+
+    assets: list[BetaShockAssetImpact] = []
+    port_impact_pct = 0.0
+    for idx, sym in enumerate(symbols):
+        beta = 1.0 if idx == d_idx else float(cov[idx, d_idx] / driver_var)
+        implied = float(np.clip(beta * float(shock_pct), -95.0, 200.0))
+        w = norm_weights.get(sym, 0.0)
+        impact_usd = capital_usd * w * (implied / 100.0)
+        port_impact_pct += w * implied
+        if w > 0.0 or sym == driver_symbol:
+            assets.append(
+                BetaShockAssetImpact(
+                    symbol=sym,
+                    weight_pct=round(w * 100.0, 2),
+                    conditional_beta=round(beta, 3),
+                    implied_shock_pct=round(implied, 2),
+                    impact_usd=round(impact_usd, 2),
+                )
+            )
+
+    port_loss_pct = -port_impact_pct
+    return BetaShockResult(
+        driver_symbol=driver_symbol,
+        driver_shock_pct=round(float(shock_pct), 2),
+        capital_usd=round(float(capital_usd), 2),
+        portfolio_loss_pct=round(port_loss_pct, 2),
+        portfolio_loss_usd=round(capital_usd * (port_loss_pct / 100.0), 2),
+        assets=assets,
     )
 
 
