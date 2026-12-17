@@ -666,6 +666,7 @@
             <input id="auto-stream" type="checkbox" checked />
             <span>Live</span>
           </label>
+          <button type="button" id="export-brief-btn" class="cmd-refresh" title="Export Markdown Risk Brief" aria-label="Export Brief" style="font-size:11px;">Export Brief</button>
           <button type="button" id="refresh" class="cmd-refresh" title="Refresh" aria-label="Refresh">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M21 12a9 9 0 1 1-2.64-6.36" />
@@ -698,6 +699,63 @@
           <div class="stat-value" id="kpi-var">—</div>
           <div class="stat-delta" id="kpi-pos">—</div>
         </div>
+        <div id="ws-pane-riskdesk" hidden>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;margin-bottom:14px;">
+            <div>
+              <div style="display:flex;align-items:center;justify-content:space-between;padding:0 0 8px;">
+                <span class="section-label" style="padding:0;">Volatility Term Structure (Mean-Reverting)</span>
+                <span id="ts-shape-pill" style="padding:2px 8px;border-radius:999px;font-size:10px;font-family:var(--font-mono);border:1px solid var(--hairline-strong);color:var(--text-secondary);">—</span>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Horizon</th>
+                      <th>Mean-Rev Vol</th>
+                      <th>Naive &radic;h</th>
+                      <th>VaR 95%</th>
+                      <th>VaR 99%</th>
+                      <th>95% Price Band</th>
+                    </tr>
+                  </thead>
+                  <tbody id="ts-body"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div>
+              <div style="display:flex;align-items:center;justify-content:space-between;padding:0 0 8px;">
+                <span class="section-label" style="padding:0;">Causal Regime &amp; Markov Transition Matrix</span>
+                <span id="reg-cur-pill" style="padding:2px 8px;border-radius:999px;font-size:10px;font-family:var(--font-mono);border:1px solid var(--hairline-strong);color:var(--text-secondary);">—</span>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead id="reg-matrix-head"></thead>
+                  <tbody id="reg-matrix-body"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div style="padding:12px 14px;border-radius:8px;background:var(--bg-deep);border:1px solid var(--hairline);">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;">
+              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+                <span class="section-label" style="padding:0;margin-right:4px;">Pre-Trade Risk Guardrail</span>
+                <select id="pt-side" class="cmd-select" style="height:28px;font-size:11px;">
+                  <option value="LONG" selected>LONG</option>
+                  <option value="SHORT">SHORT</option>
+                </select>
+                <label class="cmd-group"><span class="cmd-label">Size $</span><input id="pt-notional" class="cmd-input" type="number" min="50" step="100" value="2500" style="width:74px;" /></label>
+                <label class="cmd-group"><span class="cmd-label">Lev x</span><input id="pt-lev" class="cmd-input" type="number" min="1" max="50" step="0.5" value="5" style="width:58px;" /></label>
+                <label class="cmd-group"><span class="cmd-label">SL %</span><input id="pt-sl" class="cmd-input" type="number" min="0.2" max="50" step="0.5" value="2.0" style="width:58px;" /></label>
+                <button type="button" id="pt-eval-btn" class="cmd-refresh" style="height:28px;font-size:11px;">Evaluate</button>
+              </div>
+              <span id="pt-status-pill" style="padding:3px 10px;border-radius:999px;font-size:11px;font-weight:600;border:1px solid var(--hairline-strong);color:var(--text-secondary);">READY</span>
+            </div>
+            <div id="pt-metrics" class="mono-meta" style="margin-bottom:6px;line-height:18px;">Enter trade parameters to evaluate Stop-Loss noise &amp; Liquidation vs VaR 99%.</div>
+            <div id="pt-rec" style="font-size:12px;color:var(--text-secondary);"></div>
+          </div>
+        </div>
       </section>
 
       <section class="panel" style="padding:14px 16px;">
@@ -707,7 +765,17 @@
             <button type="button" class="seg-btn" id="tab-vol">Volatility</button>
             <button type="button" class="seg-btn" id="tab-tail">Tail Risk</button>
           </div>
-          <div class="chart-legend" id="chart-legend"></div>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <label class="cmd-toggle" for="toggle-cone" style="height:26px;font-size:11px;padding:0 8px;">
+              <input id="toggle-cone" type="checkbox" checked />
+              <span>Cone</span>
+            </label>
+            <label class="cmd-toggle" for="toggle-regime" style="height:26px;font-size:11px;padding:0 8px;">
+              <input id="toggle-regime" type="checkbox" />
+              <span>Regime</span>
+            </label>
+            <div class="chart-legend" id="chart-legend"></div>
+          </div>
         </div>
         <div class="chart-wrap">
           <svg id="chart" class="chart-svg" viewBox="0 0 960 340" aria-label="Live market and risk chart"></svg>
@@ -720,6 +788,64 @@
           <div class="ind-item"><span class="ind-label">Hit</span><span class="ind-val" id="ind-hit">—</span></div>
           <div class="ind-item"><span class="ind-label">Kupiec</span><span class="ind-val" id="ind-kupiec">—</span></div>
           <div class="ind-item"><span class="ind-label">ADF</span><span class="ind-val" id="ind-adf">—</span></div>
+          <div class="ind-item" id="ind-regime-btn" style="cursor:pointer;" title="Open Risk Desk"><span class="ind-label">REGIME</span><span class="ind-val" id="ind-regime">—</span></div>
+        </div>
+        <div id="ws-pane-riskdesk" hidden>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;margin-bottom:14px;">
+            <div>
+              <div style="display:flex;align-items:center;justify-content:space-between;padding:0 0 8px;">
+                <span class="section-label" style="padding:0;">Volatility Term Structure (Mean-Reverting)</span>
+                <span id="ts-shape-pill" style="padding:2px 8px;border-radius:999px;font-size:10px;font-family:var(--font-mono);border:1px solid var(--hairline-strong);color:var(--text-secondary);">—</span>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Horizon</th>
+                      <th>Mean-Rev Vol</th>
+                      <th>Naive &radic;h</th>
+                      <th>VaR 95%</th>
+                      <th>VaR 99%</th>
+                      <th>95% Price Band</th>
+                    </tr>
+                  </thead>
+                  <tbody id="ts-body"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div>
+              <div style="display:flex;align-items:center;justify-content:space-between;padding:0 0 8px;">
+                <span class="section-label" style="padding:0;">Causal Regime &amp; Markov Transition Matrix</span>
+                <span id="reg-cur-pill" style="padding:2px 8px;border-radius:999px;font-size:10px;font-family:var(--font-mono);border:1px solid var(--hairline-strong);color:var(--text-secondary);">—</span>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead id="reg-matrix-head"></thead>
+                  <tbody id="reg-matrix-body"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div style="padding:12px 14px;border-radius:8px;background:var(--bg-deep);border:1px solid var(--hairline);">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;">
+              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+                <span class="section-label" style="padding:0;margin-right:4px;">Pre-Trade Risk Guardrail</span>
+                <select id="pt-side" class="cmd-select" style="height:28px;font-size:11px;">
+                  <option value="LONG" selected>LONG</option>
+                  <option value="SHORT">SHORT</option>
+                </select>
+                <label class="cmd-group"><span class="cmd-label">Size $</span><input id="pt-notional" class="cmd-input" type="number" min="50" step="100" value="2500" style="width:74px;" /></label>
+                <label class="cmd-group"><span class="cmd-label">Lev x</span><input id="pt-lev" class="cmd-input" type="number" min="1" max="50" step="0.5" value="5" style="width:58px;" /></label>
+                <label class="cmd-group"><span class="cmd-label">SL %</span><input id="pt-sl" class="cmd-input" type="number" min="0.2" max="50" step="0.5" value="2.0" style="width:58px;" /></label>
+                <button type="button" id="pt-eval-btn" class="cmd-refresh" style="height:28px;font-size:11px;">Evaluate</button>
+              </div>
+              <span id="pt-status-pill" style="padding:3px 10px;border-radius:999px;font-size:11px;font-weight:600;border:1px solid var(--hairline-strong);color:var(--text-secondary);">READY</span>
+            </div>
+            <div id="pt-metrics" class="mono-meta" style="margin-bottom:6px;line-height:18px;">Enter trade parameters to evaluate Stop-Loss noise &amp; Liquidation vs VaR 99%.</div>
+            <div id="pt-rec" style="font-size:12px;color:var(--text-secondary);"></div>
+          </div>
         </div>
       </section>
 
@@ -731,6 +857,7 @@
             <button type="button" class="seg-btn" id="ws-tab-validation" data-ws-tab="validation">Validation</button>
             <button type="button" class="seg-btn" id="ws-tab-portfolio" data-ws-tab="portfolio">Portfolio</button>
             <button type="button" class="seg-btn" id="ws-tab-backtest" data-ws-tab="backtest">Backtest</button>
+            <button type="button" class="seg-btn" id="ws-tab-riskdesk" data-ws-tab="riskdesk">Risk Desk</button>
           </div>
           <span class="mono-meta" id="cap-meta">Capital $10,000.00</span>
         </div>
@@ -875,7 +1002,10 @@
 
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;margin-bottom:14px;">
             <div>
-              <div class="section-label" style="padding:0 0 8px;">EWMA Correlation Matrix (Heatmap)</div>
+              <div style="display:flex;align-items:center;justify-content:space-between;padding:0 0 8px;">
+                <div class="section-label" style="padding:0;">EWMA Correlation Matrix (Heatmap)</div>
+                <span id="port-contagion-pill" style="padding:2px 8px;border-radius:999px;font-size:10px;font-family:var(--font-mono);border:1px solid var(--hairline-strong);color:var(--text-secondary);">NORMAL</span>
+              </div>
               <div class="table-wrap">
                 <table>
                   <thead id="port-corr-head"></thead>
@@ -900,7 +1030,7 @@
             </div>
           </div>
 
-          <div>
+          <div style="margin-bottom:14px;">
             <div class="section-label" style="padding:0 0 8px;">Asset Allocation &amp; Marginal Risk Contribution</div>
             <div class="table-wrap">
               <table>
@@ -914,6 +1044,39 @@
                   </tr>
                 </thead>
                 <tbody id="port-contrib-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div style="padding:12px 14px;border-radius:8px;background:var(--bg-deep);border:1px solid var(--hairline);">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;">
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                <span class="section-label" style="padding:0;">Beta-Propagated What-If Shock</span>
+                <select id="shock-driver" class="cmd-select" style="height:26px;font-size:11px;">
+                  <option value="BTC/USDT" selected>BTC/USDT</option>
+                  <option value="ETH/USDT">ETH/USDT</option>
+                  <option value="SOL/USDT">SOL/USDT</option>
+                  <option value="SPY">SPY</option>
+                  <option value="QQQ">QQQ</option>
+                  <option value="FPT">FPT</option>
+                </select>
+                <input id="shock-slider" type="range" min="-30" max="20" step="1" value="-15" style="width:140px;accent-color:var(--negative);" />
+                <span id="shock-val" class="mono-meta" style="color:var(--negative);font-weight:600;">-15%</span>
+              </div>
+              <span id="shock-summary" class="mono-meta">Implied Portfolio Loss: —</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Asset</th>
+                    <th>Weight</th>
+                    <th>Cond. Beta</th>
+                    <th>Implied Shock</th>
+                    <th>P&amp;L Impact</th>
+                  </tr>
+                </thead>
+                <tbody id="shock-assets-body"></tbody>
               </table>
             </div>
           </div>
@@ -966,6 +1129,63 @@
             <div id="bt-tooltip" style="display:none;position:absolute;pointer-events:none;z-index:10;padding:8px 10px;border-radius:6px;background:rgba(15,20,28,0.95);border:1px solid var(--hairline-strong);font-size:11px;font-family:var(--font-mono);color:var(--text-primary);line-height:1.5;box-shadow:0 6px 20px rgba(0,0,0,0.45);"></div>
           </div>
         </div>
+        <div id="ws-pane-riskdesk" hidden>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;margin-bottom:14px;">
+            <div>
+              <div style="display:flex;align-items:center;justify-content:space-between;padding:0 0 8px;">
+                <span class="section-label" style="padding:0;">Volatility Term Structure (Mean-Reverting)</span>
+                <span id="ts-shape-pill" style="padding:2px 8px;border-radius:999px;font-size:10px;font-family:var(--font-mono);border:1px solid var(--hairline-strong);color:var(--text-secondary);">—</span>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Horizon</th>
+                      <th>Mean-Rev Vol</th>
+                      <th>Naive &radic;h</th>
+                      <th>VaR 95%</th>
+                      <th>VaR 99%</th>
+                      <th>95% Price Band</th>
+                    </tr>
+                  </thead>
+                  <tbody id="ts-body"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div>
+              <div style="display:flex;align-items:center;justify-content:space-between;padding:0 0 8px;">
+                <span class="section-label" style="padding:0;">Causal Regime &amp; Markov Transition Matrix</span>
+                <span id="reg-cur-pill" style="padding:2px 8px;border-radius:999px;font-size:10px;font-family:var(--font-mono);border:1px solid var(--hairline-strong);color:var(--text-secondary);">—</span>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead id="reg-matrix-head"></thead>
+                  <tbody id="reg-matrix-body"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div style="padding:12px 14px;border-radius:8px;background:var(--bg-deep);border:1px solid var(--hairline);">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;">
+              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+                <span class="section-label" style="padding:0;margin-right:4px;">Pre-Trade Risk Guardrail</span>
+                <select id="pt-side" class="cmd-select" style="height:28px;font-size:11px;">
+                  <option value="LONG" selected>LONG</option>
+                  <option value="SHORT">SHORT</option>
+                </select>
+                <label class="cmd-group"><span class="cmd-label">Size $</span><input id="pt-notional" class="cmd-input" type="number" min="50" step="100" value="2500" style="width:74px;" /></label>
+                <label class="cmd-group"><span class="cmd-label">Lev x</span><input id="pt-lev" class="cmd-input" type="number" min="1" max="50" step="0.5" value="5" style="width:58px;" /></label>
+                <label class="cmd-group"><span class="cmd-label">SL %</span><input id="pt-sl" class="cmd-input" type="number" min="0.2" max="50" step="0.5" value="2.0" style="width:58px;" /></label>
+                <button type="button" id="pt-eval-btn" class="cmd-refresh" style="height:28px;font-size:11px;">Evaluate</button>
+              </div>
+              <span id="pt-status-pill" style="padding:3px 10px;border-radius:999px;font-size:11px;font-weight:600;border:1px solid var(--hairline-strong);color:var(--text-secondary);">READY</span>
+            </div>
+            <div id="pt-metrics" class="mono-meta" style="margin-bottom:6px;line-height:18px;">Enter trade parameters to evaluate Stop-Loss noise &amp; Liquidation vs VaR 99%.</div>
+            <div id="pt-rec" style="font-size:12px;color:var(--text-secondary);"></div>
+          </div>
+        </div>
       </section>
     </main>
   </div>
@@ -978,6 +1198,10 @@
     let liveCandle = null;
     let latestForecast = null;
     let latestValidation = null;
+    let latestTermStructure = null;
+    let latestRegime = null;
+    let showRiskCone = true;
+    let showRegimeBands = false;
     let binanceWs = null;
     let sseSource = null;
     let barCloseEpochMs = null;
@@ -1230,6 +1454,18 @@
           })
           .catch(() => {});
 
+        Promise.all([
+          fetch(`/api/v1/term-structure/${activeSymbol}?timeframe=${activeTimeframe}&model=${model}`, { signal }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+          fetch(`/api/v1/regime/${activeSymbol}?timeframe=${activeTimeframe}&tail=120`, { signal }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        ]).then(([tsData, regData]) => {
+          if (seq !== feedSeq) return;
+          latestTermStructure = tsData;
+          latestRegime = regData;
+          applyRegimeTelemetry(regData);
+          renderRiskDesk();
+          if (showRiskCone || showRegimeBands) renderActiveChart();
+        });
+
         if (!document.getElementById("ws-pane-backtest").hidden) {
           loadBacktestReport();
         }
@@ -1410,7 +1646,7 @@
       const pL = 16, pR = 86, pT = 16, pB = 26;
       const pw = W - pL - pR;
       const ph = H - pT - pB;
-      const forecastSlots = 3;
+      const forecastSlots = showRiskCone && latestTermStructure && (latestTermStructure.points || []).length > 1 ? 7 : 3;
       const totalSlots = candles.length + forecastSlots;
       const stepX = pw / totalSlots;
       const bodyW = Math.max(3, Math.min(10, stepX * 0.62));
@@ -1420,6 +1656,13 @@
       if (latestForecast) {
         minP = Math.min(minP, latestForecast.expected_low_95);
         maxP = Math.max(maxP, latestForecast.expected_high_95);
+      }
+      if (showRiskCone && latestTermStructure && (latestTermStructure.points || []).length > 1) {
+        const conePts = latestTermStructure.points.slice(0, 3);
+        conePts.forEach((pt) => {
+          minP = Math.min(minP, pt.lower_95_price);
+          maxP = Math.max(maxP, pt.upper_95_price);
+        });
       }
       const pad = Math.max((maxP - minP) * 0.06, 1e-4);
       minP -= pad;
@@ -1465,14 +1708,30 @@
       let forecastZoneSvg = "";
       if (latestForecast) {
         const fxStart = pL + candles.length * stepX;
-        const fxWidth = forecastSlots * stepX;
+        const boxW = Math.min(3, forecastSlots) * stepX;
         const yHi = y(latestForecast.expected_high_95);
         const yLo = y(latestForecast.expected_low_95);
         forecastZoneSvg = `
-          <rect x="${fxStart.toFixed(1)}" y="${yHi.toFixed(1)}" width="${fxWidth.toFixed(1)}" height="${Math.max(2, yLo - yHi).toFixed(1)}" fill="rgba(59,130,246,0.16)" stroke="rgba(59,130,246,0.6)" stroke-dasharray="3,3" rx="4" />
-          <text x="${(fxStart + fxWidth / 2).toFixed(1)}" y="${(yHi - 5).toFixed(1)}" fill="#3b82f6" font-family="ui-monospace, monospace" font-size="11" text-anchor="middle">95% +${activeTimeframe}</text>
+          <rect x="${fxStart.toFixed(1)}" y="${yHi.toFixed(1)}" width="${boxW.toFixed(1)}" height="${Math.max(2, yLo - yHi).toFixed(1)}" fill="rgba(59,130,246,0.16)" stroke="rgba(59,130,246,0.6)" stroke-dasharray="3,3" rx="4" />
+          <text x="${(fxStart + boxW / 2).toFixed(1)}" y="${(yHi - 5).toFixed(1)}" fill="#3b82f6" font-family="ui-monospace, monospace" font-size="11" text-anchor="middle">95% +${activeTimeframe}</text>
         `;
+        if (showRiskCone && latestTermStructure && (latestTermStructure.points || []).length >= 3) {
+          const p1 = latestTermStructure.points[1];
+          const p2 = latestTermStructure.points[2];
+          const x0 = fxStart + boxW;
+          const x1 = x0 + 2 * stepX;
+          const x2 = x0 + 4 * stepX;
+          const poly = `${x0.toFixed(1)},${yHi.toFixed(1)} ${x1.toFixed(1)},${y(p1.upper_95_price).toFixed(1)} ${x2.toFixed(1)},${y(p2.upper_95_price).toFixed(1)} ${x2.toFixed(1)},${y(p2.lower_95_price).toFixed(1)} ${x1.toFixed(1)},${y(p1.lower_95_price).toFixed(1)} ${x0.toFixed(1)},${yLo.toFixed(1)}`;
+          forecastZoneSvg += `
+            <polygon points="${poly}" fill="rgba(59,130,246,0.08)" />
+            <polyline points="${x0.toFixed(1)},${yHi.toFixed(1)} ${x1.toFixed(1)},${y(p1.upper_95_price).toFixed(1)} ${x2.toFixed(1)},${y(p2.upper_95_price).toFixed(1)}" fill="none" stroke="rgba(96,165,250,0.65)" stroke-width="1.2" stroke-dasharray="3,3" />
+            <polyline points="${x0.toFixed(1)},${yLo.toFixed(1)} ${x1.toFixed(1)},${y(p1.lower_95_price).toFixed(1)} ${x2.toFixed(1)},${y(p2.lower_95_price).toFixed(1)}" fill="none" stroke="rgba(96,165,250,0.65)" stroke-width="1.2" stroke-dasharray="3,3" />
+            <text x="${x2.toFixed(1)}" y="${(y(p2.upper_95_price) - 4).toFixed(1)}" fill="#93c5fd" font-family="ui-monospace, monospace" font-size="10" text-anchor="end">${p2.label}</text>
+          `;
+        }
       }
+
+      const regimeBandsSvg = buildRegimeBandsSvg(candles, x, stepX, pT, ph);
 
       const lastC = candles[candles.length - 1];
       const liveY = y(lastC.close);
@@ -1486,6 +1745,7 @@
       const fmtLabel = (ts) => activeTimeframe === "1d" ? ts.slice(0, 10) : ts.slice(5, 16).replace("T", " ");
 
       svg.innerHTML = `
+        ${regimeBandsSvg}
         ${grid}
         ${envSvg}
         ${forecastZoneSvg}
@@ -1675,8 +1935,11 @@
         : "").join("");
 
       const fmtLabel = (ts) => activeTimeframe === "1d" ? ts.slice(0, 10) : ts.slice(5, 16).replace("T", " ");
+      const slotW = pw / Math.max(points.length - 1, 1);
+      const volRegimeSvg = buildRegimeBandsSvg(points, x, slotW, pT, ph);
 
       svg.innerHTML = `
+        ${volRegimeSvg}
         ${grid}
         <path d="${realPath}" fill="none" stroke="#a1a1a6" stroke-width="1.5" opacity="0.7" />
         <path d="${predPath}" fill="none" stroke="#3b82f6" stroke-width="2.2" />
@@ -1863,7 +2126,7 @@
       document.querySelectorAll("[data-ws-tab]").forEach((btn) => {
         btn.classList.toggle("active", btn.dataset.wsTab === tabKey);
       });
-      ["rag", "compare", "validation", "portfolio", "backtest"].forEach((k) => {
+      ["rag", "compare", "validation", "portfolio", "backtest", "riskdesk"].forEach((k) => {
         document.getElementById(`ws-pane-${k}`).hidden = (k !== tabKey);
       });
       if (tabKey === "portfolio" && !portfolioLoadedOnce) {
@@ -1871,6 +2134,9 @@
       }
       if (tabKey === "backtest") {
         loadBacktestReport();
+      }
+      if (tabKey === "riskdesk") {
+        renderRiskDesk();
       }
     }
 
@@ -2168,6 +2434,15 @@
       document.getElementById("port-df").textContent = `Student-t df: ${data.estimated_df.toFixed(2)} · Daily ${data.portfolio_daily_vol_pct.toFixed(2)}%`;
 
       const syms = data.symbols || [];
+      const cPill = document.getElementById("port-contagion-pill");
+      if (cPill) {
+        const st = data.contagion_status || "NORMAL";
+        const sCorr = Number(data.short_term_avg_corr || 0).toFixed(2);
+        const bCorr = Number(data.baseline_avg_corr || 0).toFixed(2);
+        cPill.textContent = `${st} (${sCorr} vs ${bCorr})`;
+        cPill.style.color = st === "CONTAGION_SPIKE" ? "var(--negative)" : (st === "DECORRELATED" ? "var(--positive)" : "var(--text-secondary)");
+        cPill.style.borderColor = st === "CONTAGION_SPIKE" ? "rgba(229,72,77,0.45)" : "var(--hairline-strong)";
+      }
       document.getElementById("port-corr-head").innerHTML = `<tr><th>Asset</th>${syms.map((s) => `<th>${s}</th>`).join("")}</tr>`;
       document.getElementById("port-corr-body").innerHTML = (data.correlation_matrix || []).map((row, i) => `
         <tr>
@@ -2249,7 +2524,136 @@
         });
         if (res.ok) {
           renderPortfolioRisk(await res.json());
+          runPortfolioShock();
         }
+      } catch (_) {}
+    }
+
+    function buildRegimeBandsSvg(seriesPts, xFn, slotW, pT, ph) {
+      if (!showRegimeBands || !latestRegime || !(latestRegime.history || []).length || !seriesPts.length) return "";
+      const map = new Map(latestRegime.history.map((r) => [r.timestamp.slice(0, 16), r.regime]));
+      const colors = {
+        CALM: "rgba(76,195,138,0.06)",
+        NORMAL: "transparent",
+        STRESS: "rgba(245,158,11,0.10)",
+        CRISIS: "rgba(229,72,77,0.15)",
+      };
+      return seriesPts.map((pt, i) => {
+        const reg = map.get((pt.timestamp || "").slice(0, 16)) || "NORMAL";
+        const fill = colors[reg] || "transparent";
+        if (fill === "transparent") return "";
+        return `<rect x="${(xFn(i) - slotW * 0.5).toFixed(1)}" y="${pT}" width="${Math.max(1, slotW).toFixed(1)}" height="${ph}" fill="${fill}" />`;
+      }).join("");
+    }
+
+    function applyRegimeTelemetry(reg) {
+      const el = document.getElementById("ind-regime");
+      if (!el || !reg) return;
+      const probs = reg.transition_probs || {};
+      const pRisk = ((probs.STRESS || 0) + (probs.CRISIS || 0)) * 100.0;
+      el.textContent = `${reg.current_regime} (${pRisk.toFixed(0)}% risk)`;
+      el.style.color = reg.current_regime === "CRISIS" ? "var(--negative)" : (reg.current_regime === "STRESS" ? "var(--amber)" : (reg.current_regime === "CALM" ? "var(--positive)" : "var(--text-primary)"));
+    }
+
+    function renderRiskDesk() {
+      const ts = latestTermStructure;
+      if (ts) {
+        const pill = document.getElementById("ts-shape-pill");
+        pill.textContent = `${ts.term_shape} · phi=${ts.persistence.toFixed(2)} · df=${ts.estimated_df.toFixed(1)}`;
+        pill.style.color = ts.term_shape === "BACKWARDATION" ? "var(--negative)" : (ts.term_shape === "CONTANGO" ? "var(--positive)" : "var(--text-secondary)");
+        document.getElementById("ts-body").innerHTML = (ts.points || []).map((p) => `
+          <tr>
+            <td>${p.label}</td>
+            <td style="color:var(--accent);font-weight:600;">${p.mean_reverting_vol_pct.toFixed(2)}%</td>
+            <td>${p.naive_sqrt_vol_pct.toFixed(2)}%</td>
+            <td>${p.var_95_pct.toFixed(2)}%</td>
+            <td>${p.var_99_pct.toFixed(2)}%</td>
+            <td>${fmtUSD(p.lower_95_price)} – ${fmtUSD(p.upper_95_price)}</td>
+          </tr>
+        `).join("");
+      }
+
+      const reg = latestRegime;
+      if (reg) {
+        const curPill = document.getElementById("reg-cur-pill");
+        curPill.textContent = `${reg.current_regime} · Haircut ${reg.regime_haircut.toFixed(2)}x`;
+        curPill.style.color = reg.current_regime === "CRISIS" ? "var(--negative)" : (reg.current_regime === "STRESS" ? "var(--amber)" : "var(--positive)");
+        const order = reg.regime_order || [];
+        document.getElementById("reg-matrix-head").innerHTML = `<tr><th>From \\ To</th>${order.map((o) => `<th>${o}</th>`).join("")}</tr>`;
+        document.getElementById("reg-matrix-body").innerHTML = (reg.transition_matrix || []).map((row, i) => `
+          <tr class="${order[i] === reg.current_regime ? "active-row" : ""}">
+            <td>${order[i]}</td>
+            ${row.map((prob) => {
+              const alpha = Math.min(0.42, prob * 0.48);
+              return `<td style="background:rgba(59,130,246,${alpha.toFixed(2)});">${(prob * 100).toFixed(1)}%</td>`;
+            }).join("")}
+          </tr>
+        `).join("");
+      }
+    }
+
+    async function runPreTradeGuardrail() {
+      const model = document.getElementById("model").value;
+      const payload = {
+        symbol: activeSymbol,
+        timeframe: activeTimeframe,
+        model,
+        side: document.getElementById("pt-side").value,
+        notional_usd: Number(document.getElementById("pt-notional").value) || 2500,
+        leverage: Number(document.getElementById("pt-lev").value) || 5,
+        stop_loss_pct: Number(document.getElementById("pt-sl").value) || 2.0,
+      };
+      try {
+        const res = await fetch("/api/v1/risk/pretrade", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (!res.ok) return;
+        const d = await res.json();
+        const pill = document.getElementById("pt-status-pill");
+        pill.textContent = d.warnings.length ? `${d.status} · ${d.warnings.join(", ")}` : d.status;
+        pill.style.color = d.status === "DANGER" ? "var(--negative)" : (d.status === "WARNING" ? "var(--amber)" : "var(--positive)");
+        pill.style.borderColor = d.status === "DANGER" ? "rgba(229,72,77,0.5)" : "var(--hairline-strong)";
+        document.getElementById("pt-metrics").textContent =
+          `Entry ${fmtUSD(d.current_price)} · SL ${fmtUSD(d.stop_loss_price)} (Hit Prob 1-bar ${d.sl_hit_prob_1bar_pct.toFixed(1)}% / 4-bar ${d.sl_hit_prob_4bar_pct.toFixed(1)}%) · Liq ${fmtUSD(d.liquidation_price)} (${d.liquidation_distance_pct.toFixed(2)}% vs VaR99 ${d.var_99_1bar_pct.toFixed(2)}% / ${d.var_99_4bar_pct.toFixed(2)}%) · Max Safe Lev ${d.max_safe_leverage.toFixed(2)}x`;
+        document.getElementById("pt-rec").textContent = d.recommendation;
+      } catch (_) {}
+    }
+
+    async function runPortfolioShock() {
+      const capital = Number(document.getElementById("capital").value) || 10000;
+      const driver = document.getElementById("shock-driver").value;
+      const shockPct = Number(document.getElementById("shock-slider").value) || -15;
+      const valEl = document.getElementById("shock-val");
+      valEl.textContent = `${shockPct > 0 ? "+" : ""}${shockPct}%`;
+      valEl.style.color = shockPct < 0 ? "var(--negative)" : "var(--positive)";
+      const weights = {};
+      document.querySelectorAll(".port-w").forEach((inp) => {
+        const val = Number(inp.value) || 0;
+        if (val > 0) weights[inp.dataset.portSym] = val / 100.0;
+      });
+      if (!Object.keys(weights).length) return;
+      try {
+        const res = await fetch("/api/v1/portfolio/shock", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ weights, driver_symbol: driver, shock_pct: shockPct, capital_usd: capital }),
+        });
+        if (!res.ok) return;
+        const d = await res.json();
+        const sumEl = document.getElementById("shock-summary");
+        sumEl.textContent = `Implied Portfolio Impact: ${d.portfolio_loss_pct > 0 ? "-" : "+"}${Math.abs(d.portfolio_loss_pct).toFixed(2)}% (${d.portfolio_loss_usd > 0 ? "-" : "+"}${fmtUSD(Math.abs(d.portfolio_loss_usd))})`;
+        sumEl.style.color = d.portfolio_loss_pct > 0 ? "var(--negative)" : "var(--positive)";
+        document.getElementById("shock-assets-body").innerHTML = (d.assets || []).map((a) => `
+          <tr>
+            <td>${a.symbol}</td>
+            <td>${a.weight_pct.toFixed(1)}%</td>
+            <td>${a.conditional_beta.toFixed(2)}</td>
+            <td style="color:${a.implied_shock_pct < 0 ? "var(--negative)" : "var(--positive)"};">${a.implied_shock_pct.toFixed(2)}%</td>
+            <td style="color:${a.impact_usd < 0 ? "var(--negative)" : "var(--positive)"};">${fmtUSD(a.impact_usd)}</td>
+          </tr>
+        `).join("");
       } catch (_) {}
     }
 
@@ -2377,6 +2781,22 @@
     document.getElementById("tab-candles").addEventListener("click", () => setChartTab("candles", "tab-candles"));
     document.getElementById("tab-vol").addEventListener("click", () => setChartTab("vol", "tab-vol"));
     document.getElementById("tab-tail").addEventListener("click", () => setChartTab("tail", "tab-tail"));
+    document.getElementById("toggle-cone").addEventListener("change", (evt) => {
+      showRiskCone = Boolean(evt.target.checked);
+      renderActiveChart();
+    });
+    document.getElementById("toggle-regime").addEventListener("change", (evt) => {
+      showRegimeBands = Boolean(evt.target.checked);
+      renderActiveChart();
+    });
+    document.getElementById("ind-regime-btn").addEventListener("click", () => setWorkspaceTab("riskdesk"));
+    document.getElementById("pt-eval-btn").addEventListener("click", () => runPreTradeGuardrail());
+    document.getElementById("shock-driver").addEventListener("change", () => runPortfolioShock());
+    document.getElementById("shock-slider").addEventListener("input", () => runPortfolioShock());
+    document.getElementById("export-brief-btn").addEventListener("click", () => {
+      const model = document.getElementById("model").value;
+      window.location.href = `/api/v1/report/export/${activeSymbol}?timeframe=${activeTimeframe}&model=${model}`;
+    });
     document.getElementById("model").addEventListener("change", () => loadStaticPanels().then((ok) => { if (ok) connectLiveStreams(feedSeq); }));
     document.getElementById("auto-stream").addEventListener("change", () => connectLiveStreams(feedSeq));
     document.getElementById("refresh").addEventListener("click", () => loadStaticPanels().then((ok) => { if (ok) connectLiveStreams(feedSeq); }));

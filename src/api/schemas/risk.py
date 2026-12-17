@@ -262,6 +262,9 @@ class PortfolioRiskResponse(BaseModel):
     correlation_matrix: list[list[float]]
     contributions: list[PortfolioAssetContribution]
     stress_tests: list[StressScenarioItem]
+    short_term_avg_corr: float = 0.0
+    baseline_avg_corr: float = 0.0
+    contagion_status: str = "NORMAL"
 
 
 class DriftReportResponse(BaseModel):
@@ -341,3 +344,123 @@ class PortfolioOptimizeResponse(BaseModel):
     method: str
     weights: dict[str, float]
     summary: PortfolioRiskResponse
+
+
+class HorizonRiskPointSchema(BaseModel):
+    """Multi-horizon risk projection point."""
+
+    horizon_bars: int
+    label: str
+    mean_reverting_vol_pct: float
+    naive_sqrt_vol_pct: float
+    var_95_pct: float
+    var_99_pct: float
+    cvar_95_pct: float
+    lower_95_price: float
+    upper_95_price: float
+
+
+class TermStructureResponse(BaseModel):
+    """Mean-reverting volatility term structure and risk cone."""
+
+    symbol: str
+    timeframe: str
+    model: str
+    current_price: float
+    long_run_bar_vol_pct: float
+    persistence: float
+    term_shape: str
+    estimated_df: float
+    points: list[HorizonRiskPointSchema]
+
+
+class RegimePointSchema(BaseModel):
+    """Single historical bar annotated with causal market regime."""
+
+    timestamp: datetime
+    regime: str
+    rv_21: float
+    vol_accel: float
+    drawdown_60: float
+
+
+class RegimeResponse(BaseModel):
+    """Causal market regime classification and Markov transition matrix."""
+
+    symbol: str
+    timeframe: str
+    current_regime: str
+    regime_haircut: float
+    transition_probs: dict[str, float]
+    transition_matrix: list[list[float]]
+    regime_order: list[str]
+    regime_counts: dict[str, int]
+    history: list[RegimePointSchema]
+
+
+class PortfolioShockRequest(BaseModel):
+    """What-if conditional beta shock simulation request."""
+
+    weights: dict[str, float] = Field(..., description="Asset symbol to weight mapping")
+    driver_symbol: str = Field(default="BTC/USDT", description="Asset receiving the initial shock")
+    shock_pct: float = Field(default=-15.0, ge=-95.0, le=200.0, description="Driver shock in percent")
+    capital_usd: float = Field(default=10_000.0, gt=0.0)
+
+
+class BetaShockAssetItem(BaseModel):
+    """Conditional beta shock impact for a single asset."""
+
+    symbol: str
+    weight_pct: float
+    conditional_beta: float
+    implied_shock_pct: float
+    impact_usd: float
+
+
+class PortfolioShockResponse(BaseModel):
+    """Beta-propagated portfolio stress test response."""
+
+    driver_symbol: str
+    driver_shock_pct: float
+    capital_usd: float
+    portfolio_loss_pct: float
+    portfolio_loss_usd: float
+    assets: list[BetaShockAssetItem]
+
+
+class PreTradeRequest(BaseModel):
+    """Pre-trade risk guardrail request for a proposed position."""
+
+    symbol: str
+    timeframe: str = Field(default="15m")
+    model: str = Field(default="ensemble")
+    side: str = Field(default="LONG")
+    notional_usd: float = Field(default=1_000.0, gt=0.0)
+    leverage: float = Field(default=3.0, ge=0.1, le=100.0)
+    stop_loss_pct: float = Field(default=2.0, ge=0.05, le=95.0)
+
+
+class PreTradeResponse(BaseModel):
+    """Pre-trade risk guardrail evaluation response."""
+
+    symbol: str
+    timeframe: str
+    side: str
+    notional_usd: float
+    leverage: float
+    stop_loss_pct: float
+    current_price: float
+    stop_loss_price: float
+    liquidation_price: float
+    liquidation_distance_pct: float
+    var_95_1bar_pct: float
+    var_99_1bar_pct: float
+    var_99_4bar_pct: float
+    sl_hit_prob_1bar_pct: float
+    sl_hit_prob_4bar_pct: float
+    regime: str
+    regime_haircut: float
+    max_safe_leverage: float
+    status: str
+    warnings: list[str]
+    recommendation: str

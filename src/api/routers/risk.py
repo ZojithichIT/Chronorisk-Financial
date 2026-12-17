@@ -8,28 +8,37 @@ from pathlib import Path
 
 import numpy as np
 from fastapi import APIRouter, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse, StreamingResponse
 
 from src.api.schemas.risk import (
     AllModelsForecastResponse,
     BacktestReportResponse,
+    BetaShockAssetItem,
     DriftReportResponse,
     ForecastResponse,
     HealthResponse,
     HistoricalAnalogItem,
+    HorizonRiskPointSchema,
     LiveTickResponse,
     NewsItem,
     PortfolioAssetContribution,
     PortfolioOptimizeResponse,
     PortfolioRiskRequest,
     PortfolioRiskResponse,
+    PortfolioShockRequest,
+    PortfolioShockResponse,
     PredictionSeriesResponse,
+    PreTradeRequest,
+    PreTradeResponse,
     RAGAnalogsResponse,
     RAGExplainResponse,
+    RegimePointSchema,
+    RegimeResponse,
     RetrainJobItem,
     RetrainStatusResponse,
     RiskReportResponse,
     StressScenarioItem,
+    TermStructureResponse,
     ValidationReportResponse,
 )
 from src.api.services.alerting import RiskAlertService
@@ -48,9 +57,13 @@ from src.evaluation.portfolio_risk import (
     PortfolioRiskSummary,
     compute_portfolio_risk,
     optimize_portfolio_weights,
+    simulate_beta_shock,
 )
+from src.evaluation.pretrade import evaluate_pretrade_risk
+from src.evaluation.regime_detector import detect_causal_regimes
 from src.features.engineering import build_features
 from src.ingestion.storage import load_from_parquet
+from src.models.term_structure import compute_volatility_term_structure
 from src.rag.copilot import RiskCopilot
 from src.rag.news_store import NewsRAGStore
 from src.rag.pattern_retriever import find_top_historical_analogs
@@ -175,6 +188,9 @@ def _to_portfolio_response(summary: PortfolioRiskSummary) -> PortfolioRiskRespon
             StressScenarioItem(name=s.name, loss_pct=s.loss_pct, loss_usd=s.loss_usd)
             for s in summary.stress_tests
         ],
+        short_term_avg_corr=summary.short_term_avg_corr,
+        baseline_avg_corr=summary.baseline_avg_corr,
+        contagion_status=summary.contagion_status,
     )
 
 
@@ -689,4 +705,309 @@ def get_retrain_status(request: Request) -> RetrainStatusResponse:
             )
             for j in manager.list_jobs()
         ]
+    )
+
+
+@router.get("/api/v1/term-structure/{symbol}", response_model=TermStructureResponse, tags=["risk"])
+def get_volatility_term_structure(
+    symbol: str,
+    request: Request,
+    timeframe: str = Query(default="15m"),
+    model: str = Query(default="ensemble"),
+) -> TermStructureResponse:
+    """Compute causal multi-horizon volatility term structure and risk cone."""
+    service = _get_service(request)
+    resolved_symbol = _normalize_api_symbol(symbol)
+    try:
+        rk = service.get_risk_report(symbol=resolved_symbol, timeframe=timeframe, model=model)
+    except SymbolNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except InsufficientHistoryError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    raw_df = load_from_parquet(resolved_symbol, timeframe, raw_dir=service.raw_dir)
+    if len(raw_df) < 15:
+        raise HTTPException(status_code=422, detail=f"Insufficient raw bars for {resolved_symbol} ({timeframe}).")
+
+    closes = raw_df["close"].astype(float)
+    log_rets = np.log(closes / closes.shift(1)).dropna().to_numpy(dtype=np.float64)
+    ts = compute_volatility_term_structure(
+        symbol=resolved_symbol,
+        timeframe=timeframe,
+        model=model,
+        current_price=rk.last_close,
+        sigma_1step=rk.sigma_pred,
+        realized_log_returns=log_rets,
+    )
+    return TermStructureResponse(
+        symbol=ts.symbol,
+        timeframe=ts.timeframe,
+        model=ts.model,
+        current_price=ts.current_price,
+        long_run_bar_vol_pct=ts.long_run_bar_vol_pct,
+        persistence=ts.persistence,
+        term_shape=ts.term_shape,
+        estimated_df=ts.estimated_df,
+        points=[
+            HorizonRiskPointSchema(
+                horizon_bars=p.horizon_bars,
+                label=p.label,
+                mean_reverting_vol_pct=p.mean_reverting_vol_pct,
+                naive_sqrt_vol_pct=p.naive_sqrt_vol_pct,
+                var_95_pct=p.var_95_pct,
+                var_99_pct=p.var_99_pct,
+                cvar_95_pct=p.cvar_95_pct,
+                lower_95_price=p.lower_95_price,
+                upper_95_price=p.upper_95_price,
+            )
+            for p in ts.points
+        ],
+    )
+
+
+@router.get("/api/v1/regime/{symbol}", response_model=RegimeResponse, tags=["risk"])
+def get_market_regime(
+    symbol: str,
+    request: Request,
+    timeframe: str = Query(default="15m"),
+    tail: int = Query(default=120, ge=20, le=500),
+) -> RegimeResponse:
+    """Detect strictly causal market regimes and Markov transition probabilities."""
+    service = _get_service(request)
+    resolved_symbol = _normalize_api_symbol(symbol)
+    raw_df = load_from_parquet(resolved_symbol, timeframe, raw_dir=service.raw_dir)
+    if len(raw_df) < 30:
+        raise HTTPException(status_code=404, detail=f"Insufficient market data for {resolved_symbol} ({timeframe}).")
+
+    feat_df = build_features(raw_df).dropna().reset_index(drop=True)
+    if feat_df.empty:
+        raise HTTPException(status_code=422, detail=f"Feature engineering produced empty table for {resolved_symbol}.")
+
+    rep = detect_causal_regimes(
+        symbol=resolved_symbol,
+        timeframe=timeframe,
+        feat_df=feat_df,
+        tail_points=tail,
+    )
+    return RegimeResponse(
+        symbol=rep.symbol,
+        timeframe=rep.timeframe,
+        current_regime=rep.current_regime,
+        regime_haircut=rep.regime_haircut,
+        transition_probs=rep.transition_probs,
+        transition_matrix=rep.transition_matrix,
+        regime_order=rep.regime_order,
+        regime_counts=rep.regime_counts,
+        history=[
+            RegimePointSchema(
+                timestamp=pt.timestamp,
+                regime=pt.regime,
+                rv_21=pt.rv_21,
+                vol_accel=pt.vol_accel,
+                drawdown_60=pt.drawdown_60,
+            )
+            for pt in rep.history
+        ],
+    )
+
+
+@router.post("/api/v1/portfolio/shock", response_model=PortfolioShockResponse, tags=["portfolio"])
+def post_portfolio_beta_shock(
+    payload: PortfolioShockRequest,
+    request: Request,
+) -> PortfolioShockResponse:
+    """Simulate beta-propagated portfolio loss when a driver asset suffers a hypothetical shock."""
+    service = _get_service(request)
+    driver = _normalize_api_symbol(payload.driver_symbol)
+    norm_weights = {_normalize_api_symbol(k): v for k, v in payload.weights.items()}
+    try:
+        res = simulate_beta_shock(
+            weights=norm_weights,
+            driver_symbol=driver,
+            shock_pct=payload.shock_pct,
+            capital_usd=payload.capital_usd,
+            raw_dir=service.raw_dir,
+        )
+    except (FileNotFoundError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    return PortfolioShockResponse(
+        driver_symbol=res.driver_symbol,
+        driver_shock_pct=res.driver_shock_pct,
+        capital_usd=res.capital_usd,
+        portfolio_loss_pct=res.portfolio_loss_pct,
+        portfolio_loss_usd=res.portfolio_loss_usd,
+        assets=[
+            BetaShockAssetItem(
+                symbol=a.symbol,
+                weight_pct=a.weight_pct,
+                conditional_beta=a.conditional_beta,
+                implied_shock_pct=a.implied_shock_pct,
+                impact_usd=a.impact_usd,
+            )
+            for a in res.assets
+        ],
+    )
+
+
+@router.post("/api/v1/risk/pretrade", response_model=PreTradeResponse, tags=["risk"])
+def post_pretrade_guardrail(
+    payload: PreTradeRequest,
+    request: Request,
+) -> PreTradeResponse:
+    """Evaluate stop-loss hit probability and liquidation vs. VaR 99% under current market regime."""
+    service = _get_service(request)
+    resolved_symbol = _normalize_api_symbol(payload.symbol)
+    try:
+        rk = service.get_risk_report(symbol=resolved_symbol, timeframe=payload.timeframe, model=payload.model)
+    except SymbolNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except InsufficientHistoryError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    raw_df = load_from_parquet(resolved_symbol, payload.timeframe, raw_dir=service.raw_dir)
+    if len(raw_df) < 30:
+        raise HTTPException(status_code=422, detail=f"Insufficient market data for {resolved_symbol} ({payload.timeframe}).")
+
+    closes = raw_df["close"].astype(float)
+    log_rets = np.log(closes / closes.shift(1)).dropna().to_numpy(dtype=np.float64)
+    ts = compute_volatility_term_structure(
+        symbol=resolved_symbol,
+        timeframe=payload.timeframe,
+        model=payload.model,
+        current_price=rk.last_close,
+        sigma_1step=rk.sigma_pred,
+        realized_log_returns=log_rets,
+        horizons=[(1, "+1bar"), (4, "+4bar")],
+    )
+    feat_df = build_features(raw_df).dropna().reset_index(drop=True)
+    reg = detect_causal_regimes(symbol=resolved_symbol, timeframe=payload.timeframe, feat_df=feat_df, tail_points=30)
+
+    var_99_1bar = rk.var_99 * 100.0
+    var_99_4bar = ts.points[-1].var_99_pct if ts.points else var_99_1bar * 2.0
+    pt = evaluate_pretrade_risk(
+        symbol=resolved_symbol,
+        timeframe=payload.timeframe,
+        side=payload.side,
+        notional_usd=payload.notional_usd,
+        leverage=payload.leverage,
+        stop_loss_pct=payload.stop_loss_pct,
+        current_price=rk.last_close,
+        sigma_1step=rk.sigma_pred,
+        var_95_1bar_pct=rk.var_95 * 100.0,
+        var_99_1bar_pct=var_99_1bar,
+        var_99_4bar_pct=var_99_4bar,
+        estimated_df=ts.estimated_df,
+        regime=reg.current_regime,
+        regime_haircut=reg.regime_haircut,
+    )
+    return PreTradeResponse(
+        symbol=pt.symbol,
+        timeframe=pt.timeframe,
+        side=pt.side,
+        notional_usd=pt.notional_usd,
+        leverage=pt.leverage,
+        stop_loss_pct=pt.stop_loss_pct,
+        current_price=pt.current_price,
+        stop_loss_price=pt.stop_loss_price,
+        liquidation_price=pt.liquidation_price,
+        liquidation_distance_pct=pt.liquidation_distance_pct,
+        var_95_1bar_pct=pt.var_95_1bar_pct,
+        var_99_1bar_pct=pt.var_99_1bar_pct,
+        var_99_4bar_pct=pt.var_99_4bar_pct,
+        sl_hit_prob_1bar_pct=pt.sl_hit_prob_1bar_pct,
+        sl_hit_prob_4bar_pct=pt.sl_hit_prob_4bar_pct,
+        regime=pt.regime,
+        regime_haircut=pt.regime_haircut,
+        max_safe_leverage=pt.max_safe_leverage,
+        status=pt.status,
+        warnings=pt.warnings,
+        recommendation=pt.recommendation,
+    )
+
+
+@router.get("/api/v1/report/export/{symbol}", tags=["risk"])
+def export_risk_brief_markdown(
+    symbol: str,
+    request: Request,
+    timeframe: str = Query(default="15m"),
+    model: str = Query(default="ensemble"),
+) -> PlainTextResponse:
+    """Export an institutional Markdown Risk Brief combining Forecast, Term Structure, Regime & RAG."""
+    service = _get_service(request)
+    resolved_symbol = _normalize_api_symbol(symbol)
+    try:
+        rk = service.get_risk_report(symbol=resolved_symbol, timeframe=timeframe, model=model)
+    except SymbolNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except InsufficientHistoryError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    raw_df = load_from_parquet(resolved_symbol, timeframe, raw_dir=service.raw_dir)
+    if len(raw_df) < 30:
+        raise HTTPException(status_code=422, detail=f"Insufficient market data for {resolved_symbol} ({timeframe}).")
+
+    closes = raw_df["close"].astype(float)
+    log_rets = np.log(closes / closes.shift(1)).dropna().to_numpy(dtype=np.float64)
+    ts = compute_volatility_term_structure(
+        symbol=resolved_symbol,
+        timeframe=timeframe,
+        model=model,
+        current_price=rk.last_close,
+        sigma_1step=rk.sigma_pred,
+        realized_log_returns=log_rets,
+    )
+    feat_df = build_features(raw_df).dropna().reset_index(drop=True)
+    reg = detect_causal_regimes(symbol=resolved_symbol, timeframe=timeframe, feat_df=feat_df, tail_points=60)
+
+    rag_summary = "Unavailable"
+    try:
+        analogs = find_top_historical_analogs(feat_df=feat_df, top_k=5)
+        news_items = _get_news_store(request).retrieve_relevant_news(symbol=resolved_symbol, top_k=4)
+        brief = RiskCopilot().explain_risk(
+            symbol=resolved_symbol,
+            timeframe=timeframe,
+            model=model,
+            sigma_pred_pct=rk.sigma_pred * 100.0,
+            var_95_pct=rk.var_95 * 100.0,
+            analogs=analogs,
+            news_items=news_items,
+        )
+        rag_summary = f"{brief.risk_level} — {brief.summary} ({brief.actionable_guidance})"
+    except Exception:
+        pass
+
+    lines = [
+        f"# ChronoRisk Institutional Risk Brief — {resolved_symbol} ({timeframe})",
+        "",
+        f"- **Generated:** {rk.as_of_timestamp.isoformat()}",
+        f"- **Model:** `{model}` | **Last Close:** `{rk.last_close:,.4f}`",
+        f"- **1-Step Vol:** `{rk.sigma_pred * 100.0:.3f}%` (Annualized: `{rk.annualized_volatility * 100.0:.1f}%`)",
+        f"- **VaR 95% / VaR 99%:** `{rk.var_95 * 100.0:.2f}%` / `{rk.var_99 * 100.0:.2f}%`",
+        f"- **95% Price Envelope:** `[{rk.expected_low_95:,.4f}, {rk.expected_high_95:,.4f}]`",
+        f"- **Market Regime:** `{reg.current_regime}` (Leverage Haircut: `{reg.regime_haircut:.2f}x` | P(Stress)={reg.transition_probs.get('STRESS', 0.0) * 100:.1f}%, P(Crisis)={reg.transition_probs.get('CRISIS', 0.0) * 100:.1f}%)",
+        "",
+        f"## Volatility Term Structure ({ts.term_shape}, phi={ts.persistence:.3f}, Student-t df={ts.estimated_df:.1f})",
+        "",
+        "| Horizon | Mean-Rev Vol | Naive sqrt(h) | VaR 95% | VaR 99% | 95% Price Band |",
+        "|---|---:|---:|---:|---:|---|",
+    ]
+    for p in ts.points:
+        lines.append(
+            f"| {p.label} | {p.mean_reverting_vol_pct:.2f}% | {p.naive_sqrt_vol_pct:.2f}% | "
+            f"{p.var_95_pct:.2f}% | {p.var_99_pct:.2f}% | [{p.lower_95_price:,.2f}, {p.upper_95_price:,.2f}] |"
+        )
+    lines.extend([
+        "",
+        "## RAG Risk Copilot Synthesis",
+        "",
+        rag_summary,
+        "",
+    ])
+
+    safe_sym = resolved_symbol.replace("/", "_")
+    return PlainTextResponse(
+        content="\n".join(lines),
+        media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="chronorisk_brief_{safe_sym}_{timeframe}.md"'},
     )
