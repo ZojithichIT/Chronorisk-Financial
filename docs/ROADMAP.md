@@ -33,3 +33,24 @@ This roadmap outlines the 3-milestone expansion agreed upon for positioning **Ch
 - **GitHub Actions CI:** Automated `pytest` (unit, leakage, RAG, API) on every push and pull request.
 - **Model Drift Monitor:** Rolling window tracker alerting when `Kupiec p < 0.05` or `QLIKE` drifts above baseline threshold.
 - **Documentation & Showcase:** Real Dashboard screenshots, architecture diagrams, and portfolio stress-test examples in `README.md`.
+
+---
+
+## Milestone 4–5 — Causal ACI Ensemble, Unslop UI & MLOps Hot-Reload
+- **Causal Volatility Ensemble + ACI (`src/models/ensemble.py`):** Inverse-QLIKE weighting across `GARCH + LightGBM + LSTM` with Adaptive Conformal Inference (`aci_eta=0.15`, `shock_z_threshold=2.5`) achieving **7/7 PASS** on both Kupiec and Christoffersen across all 6 assets.
+- **Volatility-Targeted Backtest + Rebalance Deadband (`src/evaluation/backtest.py`):** 10% deadband reduces turnover by 29%–81% while preserving MDD reduction (`BTC 1d`: `50.27% -> 14.09%`).
+- **MLOps Retrain & Alerting:** Background walk-forward retraining with atomic hot-reload (`POST /api/v1/monitoring/retrain/{symbol}`) and cooldown-protected webhook alerts (`CHRONORISK_ALERT_WEBHOOK_URL`).
+
+---
+
+## Milestone 6–8 — Portfolio Optimizer, RAG v2 & Institutional Risk Desk
+- **Causal EWMA Portfolio Optimizer:** `Risk Parity` & `Minimum Variance` (`GET /api/v1/portfolio/optimize`), **Contagion Monitor** (`CONTAGION_SPIKE` / `DECORRELATED`), and **Beta-Propagated What-If Shock Simulator** (`POST /api/v1/portfolio/shock`).
+- **Multi-Horizon Term Structure & Risk Fan Cone (`src/models/term_structure.py`):** GARCH mean-reverting multi-bar volatility cone (`Contango / Backwardation / Flat`).
+- **Causal Regime Detector & Pre-Trade Guardrail (`src/evaluation/regime_detector.py`, `src/evaluation/pretrade.py`):** `CALM / NORMAL / STRESS / CRISIS` classification with 4×4 Markov transition matrix, regime leverage haircuts, Student-t stop-loss hit probability, liquidation vs. `VaR 99%` checks, and Markdown Risk Brief export (`GET /api/v1/report/export/{symbol}`).
+
+---
+
+## Milestone 9 — Basel III Expected Shortfall Backtest, Crash Replay & CV Polish
+- **Acerbi-Szekely $Z_2$ Expected Shortfall Test (`src/evaluation/risk_metrics.py`):** Validates tail-loss depth calibration alongside Kupiec & Christoffersen in `Validation`.
+- **Interactive Historical Crash Replay (`src/evaluation/backtest.py`):** Automatically surfaces Top 3 worst peak-to-trough drawdown windows for one-click zoom comparison in `Backtest`.
+- **Integration & Marker Suite:** 63/63 `pytest` tests (`unit` & `integration` markers), including full E2E, invalid-input, edge-case, and fault-tolerance coverage.

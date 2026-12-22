@@ -9,7 +9,7 @@
 [![FastAPI](https://img.shields.io/badge/FastAPI-Live%20Risk%20Desk-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![PyTorch](https://img.shields.io/badge/PyTorch-LSTM-EE4C2C?style=flat-square&logo=pytorch&logoColor=white)](https://pytorch.org/)
 [![LightGBM](https://img.shields.io/badge/LightGBM-Volatility%20Model-2E7D32?style=flat-square)](https://lightgbm.readthedocs.io/)
-[![Tests](https://img.shields.io/badge/pytest-40%2F40%20passed-2EA44F?style=flat-square&logo=pytest&logoColor=white)](tests/)
+[![Tests](https://img.shields.io/badge/pytest-63%2F63%20passed-2EA44F?style=flat-square&logo=pytest&logoColor=white)](tests/)
 [![Docker](https://img.shields.io/badge/Docker-Compose%20Ready-2496ED?style=flat-square&logo=docker&logoColor=white)](docker-compose.yml)
 
 [Overview](#overview) · [Architecture](#system-architecture) · [Benchmarks](#walk-forward-benchmark-results) · [API](#fastapi-endpoints--live-risk-desk) · [Quickstart](#quickstart) · [Structure](#project-structure)
@@ -28,11 +28,12 @@
 | :--- | :--- |
 | **Asset Coverage** | **6 Multi-Asset Feeds** (`BTC/USDT`, `ETH/USDT`, `SOL/USDT`, `SPY`, `QQQ`, `FPT`) |
 | **Model Suite** | **5 Base Models** (`rolling`, `ewma`, `garch`, `lightgbm`, `lstm`) + **Causal ACI Ensemble** (**35 Artifacts**) |
-| **Calibration (7/7 Feeds)** | **7/7 Feeds PASS** both **Kupiec** & **Christoffersen** via Causal Inverse-QLIKE + ACI (`BTC 1d` MDD `50.3% -> 15.7%`) |
-| **Portfolio & Tail Risk** | **EWMA Covariance**, **Student-t VaR**, **Tail Risk Histogram**, **Underwater Drawdown** & **3 Stress Scenarios** |
+| **Calibration (7/7 Feeds)** | **7/7 Feeds PASS** **Kupiec**, **Christoffersen** & **Basel III Acerbi-Szekely ES** (`BTC 1d` MDD `50.3% -> 14.1%`) |
+| **Institutional Risk Desk** | **Multi-Horizon Risk Cone**, **Causal Regime & 4×4 Markov Matrix**, **Pre-Trade Guardrail**, **Crash Replay** & **Export Brief** |
+| **Portfolio & Tail Risk** | **EWMA Risk Parity / Min-Var Optimizer**, **Contagion Monitor**, **Beta What-If Shock**, **Student-t VaR** & **Tail Histogram** |
 | **Best Volatility Loss** | **QLIKE = 1.8851** & **RMSE = 0.00280** (`LightGBM + RAG`) |
 | **Best VaR Calibration** | **Kupiec p = 0.846** (`LightGBM + RAG`, `5.07%` Breach) & **p = 0.738** (`LSTM + RAG`) |
-| **Automated CI & Tests** | **GitHub Actions CI** · **40/40 `pytest` Passed (0 warnings)** |
+| **Automated CI & Tests** | **GitHub Actions CI** · **63/63 `pytest` Passed (0 warnings)** (`unit` & `integration` markers) |
 | **MLOps & Alerting** | **Background Retrain Hot-Reload** + **Webhook Risk Alerts** (`CHRONORISK_ALERT_WEBHOOK_URL` with cooldown) |
 
 > [!NOTE]
@@ -46,9 +47,13 @@
 | :---: | :---: |
 | ![Live Risk Desk](docs/images/dashboard_live.png) | ![Tail Risk Histogram](docs/images/dashboard_tail_risk.png) |
 
-| Volatility-Targeted Backtest & Deadband | Multi-Asset Portfolio VaR, Correlation & Stress Test |
+| Volatility-Targeted Backtest & Crash Replay | Multi-Asset Portfolio, Contagion & What-If Shock |
 | :---: | :---: |
 | ![Risk Backtest](docs/images/dashboard_backtest.png) | ![Portfolio & Stress Test](docs/images/dashboard_portfolio.png) |
+
+| Institutional Risk Desk (Term Structure, Markov Regime & Pre-Trade Guardrail) |
+| :---: |
+| ![Institutional Risk Desk](docs/images/dashboard_risk_desk.png) |
 
 ---
 
@@ -155,6 +160,11 @@ Interactive OpenAPI / Swagger documentation is available at `http://127.0.0.1:80
 | `GET` | `/api/v1/rag/explain/{symbol}` | `timeframe`, `model`, `capital_usd`, `top_k` | Grounded Risk Copilot briefing combining quant + analogs + RSS news (RAG A+B) |
 | `GET/POST` | `/api/v1/portfolio/risk` | `preset`, `capital_usd` / custom `weights` | Multi-asset EWMA Portfolio VaR, correlation matrix & stress tests |
 | `GET` | `/api/v1/portfolio/optimize` | `method`, `symbols`, `capital_usd` | Causal EWMA Risk Parity & Minimum Variance portfolio optimizer |
+| `POST` | `/api/v1/portfolio/shock` | JSON (`weights`, `driver_symbol`, `shock_pct`) | Beta-propagated What-If portfolio stress simulator |
+| `GET` | `/api/v1/term-structure/{symbol}` | `timeframe`, `model` | Multi-horizon mean-reverting volatility term structure & Risk Fan Cone |
+| `GET` | `/api/v1/regime/{symbol}` | `timeframe`, `tail` | Strictly causal market regime detector & 4×4 Markov transition matrix |
+| `POST` | `/api/v1/risk/pretrade` | JSON (`symbol`, `side`, `leverage`, `stop_loss_pct`) | Pre-trade Stop-Loss probability, Liquidation vs. VaR 99% & Regime Haircut |
+| `GET` | `/api/v1/report/export/{symbol}` | `timeframe`, `model` | Downloadable Markdown Institutional Risk Brief |
 | `GET` | `/api/v1/monitoring/drift/{symbol}` | `timeframe`, `model`, `limit` | Calibration (Kupiec/Christoffersen) & volatility-shift drift monitor |
 | `POST` | `/api/v1/monitoring/retrain/{symbol}` | `timeframe`, `model` | Trigger background walk-forward retraining & hot-reload artifacts |
 | `GET` | `/api/v1/monitoring/retrain/status` | — | Inspect status of recent background retraining jobs |
