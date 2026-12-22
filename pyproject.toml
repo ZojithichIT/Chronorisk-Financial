@@ -13,3 +13,7 @@ requires-python = ">=3.11"
 pythonpath = ["."]
 testpaths = ["tests"]
 addopts = "-ra"
+markers = [
+    "unit: isolated unit and mathematical invariant tests",
+    "integration: multi-component and API integration tests",
+]

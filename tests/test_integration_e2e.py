@@ -10,6 +10,8 @@ import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
+pytestmark = pytest.mark.integration
+
 from src.api.main import app
 from src.api.services.alerting import RiskAlertService
 from src.api.services.retrain_service import RetrainManager
