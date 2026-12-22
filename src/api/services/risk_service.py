@@ -13,6 +13,7 @@ from src.api.schemas.risk import (
     AllModelsForecastResponse,
     BacktestPoint,
     BacktestReportResponse,
+    CrashWindowItem,
     ForecastResponse,
     ModelComparisonItem,
     ModelValidationItem,
@@ -22,8 +23,14 @@ from src.api.schemas.risk import (
     ValidationReportResponse,
 )
 from src.config import get_settings
-from src.evaluation.backtest import BacktestConfig, compute_vol_target_weights, run_volatility_target_backtest
+from src.evaluation.backtest import (
+    BacktestConfig,
+    compute_vol_target_weights,
+    detect_top_crash_windows,
+    run_volatility_target_backtest,
+)
 from src.evaluation.risk_metrics import (
+    acerbi_szekely_es_test,
     christoffersen_independence_test,
     compute_parametric_var,
     compute_student_t_var,
@@ -494,8 +501,10 @@ class RiskService:
             mu_p = full_mu[eval_slice]
             sig_p = full_sig[eval_slice]
             var95 = compute_parametric_var(mu_p, sig_p, alpha=0.95)
+            es95 = np.maximum(-mu_p + sig_p * float(norm.pdf(norm.ppf(0.05)) / 0.05), 1e-8)
             kupiec = kupiec_pof_test(realized_ret, var95, alpha=0.95)
             christoffersen = christoffersen_independence_test(realized_ret, var95)
+            es_res = acerbi_szekely_es_test(realized_ret, var95, es95, alpha=0.95)
             est_df = estimate_student_t_df(realized_ret)
             t_var95 = compute_student_t_var(mu_p, sig_p, df=est_df, alpha=0.95)
 
@@ -529,6 +538,9 @@ class RiskService:
                     kupiec_passed=kupiec.passed,
                     christoffersen_p_value=round(christoffersen.p_value, 4),
                     student_t_var_95_pct=round(float(t_var95[-1]) * 100.0, 2),
+                    es_z2_stat=es_res.z2_statistic,
+                    es_ratio=es_res.realized_to_pred_es_ratio,
+                    es_passed=es_res.passed,
                     reliability_grade="PASS" if (kupiec.passed and christoffersen.passed) else "WARN",
                     strategy_mdd_pct=round(bt.strategy_mdd * 100.0, 2),
                     benchmark_mdd_pct=round(bt.benchmark_mdd * 100.0, 2),
@@ -616,6 +628,27 @@ class RiskService:
 
         strat_mdd_pct = float(bt.strategy_mdd * 100.0)
         bench_mdd_pct = float(bt.benchmark_mdd * 100.0)
+        crash_eps = detect_top_crash_windows(
+            benchmark_equity=bt.benchmark_equity,
+            strategy_equity=bt.strategy_equity,
+            timestamps=[ts.to_pydatetime() if hasattr(ts, "to_pydatetime") else ts for ts in timestamps],
+            top_k=3,
+        )
+        crash_windows = [
+            CrashWindowItem(
+                label=cw.label,
+                start_idx=cw.start_idx,
+                trough_idx=cw.trough_idx,
+                end_idx=cw.end_idx,
+                start_time=points[cw.start_idx].timestamp,
+                end_time=points[cw.end_idx].timestamp,
+                benchmark_mdd_pct=cw.benchmark_mdd_pct,
+                strategy_mdd_pct=cw.strategy_mdd_pct,
+                mdd_saved_pct=cw.mdd_saved_pct,
+            )
+            for cw in crash_eps
+        ]
+
         return BacktestReportResponse(
             symbol=resolved_symbol,
             timeframe=timeframe,
@@ -636,5 +669,6 @@ class RiskService:
             rebalance_threshold_pct=round(rebalance_threshold * 100.0, 1),
             aci_multiplier=aci_multiplier,
             ensemble_weights=ensemble_weights,
+            crash_windows=crash_windows,
             points=points,
         )

@@ -323,3 +323,52 @@ def christoffersen_independence_test(
         p_value=p_val,
         passed=bool(p_val >= significance),
     )
+
+
+@dataclass(frozen=True)
+class ESBacktestResult:
+    """Acerbi-Szekely unconditional Z2 Expected Shortfall (CVaR) backtest result."""
+
+    z2_statistic: float
+    realized_to_pred_es_ratio: float
+    n_breaches: int
+    passed: bool
+    status: str
+
+
+def acerbi_szekely_es_test(
+    realized_returns: np.ndarray,
+    var_series: np.ndarray,
+    es_series: np.ndarray,
+    alpha: float = 0.95,
+    critical_z2: float = -0.70,
+) -> ESBacktestResult:
+    """Evaluate Expected Shortfall calibration via Acerbi-Szekely (2014) unconditional Z2 test."""
+    ret = np.asarray(realized_returns, dtype=np.float64)
+    var = np.maximum(np.asarray(var_series, dtype=np.float64), _EPS)
+    es = np.maximum(np.asarray(es_series, dtype=np.float64), _EPS)
+    if len(ret) == 0 or len(ret) != len(var) or len(ret) != len(es):
+        raise ValueError("realized_returns, var_series, and es_series must be non-empty and equal length.")
+
+    p_tail = max(1.0 - float(alpha), _EPS)
+    hits = ret < -var
+    n_breaches = int(np.sum(hits))
+    if n_breaches == 0:
+        return ESBacktestResult(
+            z2_statistic=1.0,
+            realized_to_pred_es_ratio=0.0,
+            n_breaches=0,
+            passed=True,
+            status="PASS",
+        )
+
+    z2 = float(np.sum(ret[hits] / es[hits]) / (len(ret) * p_tail) + 1.0)
+    ratio = float(np.mean(-ret[hits] / es[hits]))
+    passed = bool(z2 >= critical_z2)
+    return ESBacktestResult(
+        z2_statistic=round(z2, 4),
+        realized_to_pred_es_ratio=round(ratio, 3),
+        n_breaches=n_breaches,
+        passed=passed,
+        status="PASS" if passed else "WARN",
+    )

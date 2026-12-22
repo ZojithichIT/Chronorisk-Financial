@@ -150,6 +150,9 @@ class ModelValidationItem(BaseModel):
     kupiec_passed: bool
     christoffersen_p_value: float = 1.0
     student_t_var_95_pct: float = 0.0
+    es_z2_stat: float = 0.0
+    es_ratio: float = 0.0
+    es_passed: bool = True
     reliability_grade: str
     strategy_mdd_pct: float
     benchmark_mdd_pct: float
@@ -293,6 +296,20 @@ class BacktestPoint(BaseModel):
     benchmark_drawdown_pct: float
 
 
+class CrashWindowItem(BaseModel):
+    """Detected historical drawdown crash episode for replay zooming."""
+
+    label: str
+    start_idx: int
+    trough_idx: int
+    end_idx: int
+    start_time: datetime
+    end_time: datetime
+    benchmark_mdd_pct: float
+    strategy_mdd_pct: float
+    mdd_saved_pct: float
+
+
 class BacktestReportResponse(BaseModel):
     """Volatility-targeted position sizing backtest report and equity curve."""
 
@@ -315,6 +332,7 @@ class BacktestReportResponse(BaseModel):
     rebalance_threshold_pct: float = 10.0
     aci_multiplier: float | None = None
     ensemble_weights: dict[str, float] | None = None
+    crash_windows: list[CrashWindowItem] = Field(default_factory=list)
     points: list[BacktestPoint]
 
 
